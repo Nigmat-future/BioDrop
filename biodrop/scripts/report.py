@@ -338,7 +338,10 @@ def render(root, final=False, inline=False):
         accession=e(cfg.get("accession", "")),
         status=state,
         css=(BASE / "style.css").read_text(encoding="utf-8"),
-        js=(BASE / "atlas.js").read_text(encoding="utf-8"),
+        js="\n".join(
+            (BASE / name).read_text(encoding="utf-8")
+            for name in ("models.js", "atlas.js")
+        ),
         state="ready" if final else "pending",
         layout="embedded" if inline else "file",
         blockers="".join(f'<p class="notice">{e(x)}</p>' for x in plan["blockers"]),

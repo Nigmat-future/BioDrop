@@ -6,6 +6,6 @@
     "bioconductor.org", "journals.plos.org",
     "corpus-prod.f505aadad1e46610c8f8563037eb3c4b.r2.cloudflarestorage.com"
   ]},
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Explore human RNA counts and public GEO studies in a linked visual report with independent design, analysis and claim reviews."
 }

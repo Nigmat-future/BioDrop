@@ -262,17 +262,26 @@ canvas.onclick = (event) => {
 };
 function refresh() {
   const review = view === "review",
+    models = view === "models",
     paper = view === "paper",
     forest = view === "panel";
-  $("explore").hidden = review;
+  $("explore").hidden = review || models;
+  $("models").hidden = !models;
   $("review").hidden = !review;
-  $("modelBox").hidden = !D.secondary || review;
+  $("modelBox").hidden = !D.secondary || review || models;
   all("nav button").forEach((b) => {
     b.hidden =
-      (!rows.length && b.dataset.view !== "review") || (b.dataset.view === "paper" && !D.paper);
+      (!rows.length && b.dataset.view !== "review") ||
+      (b.dataset.view === "paper" && !D.paper) ||
+      (b.dataset.view === "models" && !D.secondary);
     pressed(b, view === b.dataset.view);
   });
   if (review) return;
+  if (models) {
+    if (!$("modelFilter").options.length) setupModels();
+    $set("foot", "A  " + P.formula + "   ·   B  " + D.secondary.formula);
+    return;
+  }
   $("modes").hidden = paper || forest;
   $("subtitle").hidden = !paper && !forest;
   $("forest").hidden = !forest;
@@ -374,7 +383,7 @@ function chooseView(name) {
   $("matches").hidden = true;
   $("lookup").value = "";
   refresh();
-  cue(view === "review" ? $("review") : $("explore"));
+  cue(view === "review" || view === "models" ? $(view) : $("explore"));
 }
 $("seal").onclick = () => {
   chooseView("review");
@@ -481,7 +490,7 @@ const effect = (r) => r[alt ? 7 : 3],
   q = (r) => r[alt ? 8 : 4],
   low = (r) => r[alt ? 9 : 5],
   high = (r) => r[alt ? 10 : 6];
-const usable = (r) => r && finite(q(r)) && finite(effect(r)) && finite(low(r)) && finite(high(r));
+const usable = (r) => r && validFit(r, alt ? 7 : 3);
 const tone = (r) => (q(r) >= 0.05 ? "dim" : effect(r) > 0 ? "up" : "down");
 const paint = (r) => "var(--" + tone(r) + ")";
 function icon(el, i) {

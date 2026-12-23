@@ -16,11 +16,33 @@
 <p id="explain" aria-live="polite" hidden></p>@@blockers@@@@spatial@@
 <nav aria-label="分析视图">
 <button data-view="cloud">表达图谱</button>
+<button data-view="models" lang="en" title="模型对照" hidden>Compare models</button>
 <button data-view="panel">逐基因比较</button>
 <button data-view="paper">文献复核</button>
 <button data-view="review">结论与审核</button>
 <label id="modelBox" hidden><span>模型</span><select id="model" aria-label="统计模型"></select></label>
 </nav>
+<section id="models" lang="en" hidden aria-labelledby="modelQuestion">
+<div class="eyebrow" id="modelContext"></div>
+<h2 id="modelQuestion">Which genes cross the significance threshold?</h2>
+<p id="modelSummary"></p>
+<div id="modelBars"></div>
+<p class="modelNote" id="modelLimits"></p>
+<div id="modelTools">
+<select id="modelFilter" aria-label="Significance across models"></select>
+<label><input id="opposite" type="checkbox"> Opposite signs only</label>
+<input type="search" id="modelSearch" aria-label="Search within selected genes" placeholder="Filter by gene or ID" autocomplete="off">
+<button id="modelDownload">Export TSV ↓</button>
+</div>
+<div id="modelPage"><span id="modelCount" role="status"></span>
+<button id="modelPrev" aria-label="Previous genes">← Prev</button>
+<button id="modelNext" aria-label="Next genes">Next →</button></div>
+<table id="modelTable" aria-label="Gene effects and BH-adjusted P values in each model">
+<thead><tr><th scope="col">Gene</th><th scope="col" id="primaryHead"></th><th scope="col" id="secondaryHead"></th><th scope="col">Significant in</th></tr></thead>
+<tbody id="modelRows"></tbody></table>
+<p id="modelEmpty" hidden>No matches. <button id="modelReset">Show all genes</button></p>
+<p class="modelNote">Select a gene to inspect its estimate in the expression map. Effect signs refer to the same contrast. A sign change alone does not establish a reversal of the biological response.</p>
+</section>
 <section id="explore">
 <div id="toolbar">
 <div id="modes"><button data-shape="volcano">火山图</button><button data-shape="ma">MA 图</button></div>
@@ -65,7 +87,7 @@
 <div id="warnings"></div>
 <details id="methods"><summary>研究设计与统计方法</summary><p>@@methods@@</p></details>
 <details id="files"><summary>下载主模型图表、结果与方法</summary><div>@@links@@</div></details>
-<footer><span>BioDrop　/　0.2</span><span id="foot"></span></footer>
+<footer><span>BioDrop　/　0.3</span><span id="foot"></span></footer>
 </main>
 <script id="dataset" type="application/json">@@data@@</script>
 <script>@@js@@</script>

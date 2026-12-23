@@ -28,10 +28,11 @@ FILES = {
     for ext in ("pdf", "svg", "tiff", "png")
 }
 
-README = """BioDrop · 0.2.0
+README = """BioDrop · 0.3.0
 
 解压整个文件夹后打开 report.html，交互功能可离线使用。查看 Methods.txt 和 analysis/ 中的原始精度结果表。
 图中效应为目标组相对参考组，区间是逐基因的 95% Wald 区间。主模型图保持静态，交互报告可按实际情况切换到敏感性模型。
+有两套模型时，打开 Compare models 并排查看模型结果，按显著性或效应方向筛选，导出当前筛选的完整 TSV。
 design.json 包含研究设计、输入文件 SHA-256 和主要软件版本。claims.json 与 reviews.json 记录结论、限制与逐项审核。
 SHA256SUMS 校验导出内容。审核快照对应原始工作目录，不是签名。AI 审核不能替代同行评议。
 导出含供者代码、表达值、研究问题和审核意见，转交前请检查脱敏情况和数据使用权限。未附输入矩阵和原始样本表。

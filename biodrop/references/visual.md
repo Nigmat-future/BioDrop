@@ -1,5 +1,7 @@
 # Reader first
 
+When a sensitivity fit exists, **Compare models** joins estimates by gene ID across the two stored fits. A is the primary model and B omits the technical term. Compare BH-adjusted P < 0.05 separately in each fit. A-only and B-only calls require two usable estimates. A missing fit is unavailable, and genes with neither estimate are outside the report. Opposite signs require one strictly positive and one strictly negative log2 fold change. This filter applies within the current selection. The table sorts by the smaller adjusted P. Export TSV includes all matching rows across pages. Treat the comparison as exploratory. Crossing a threshold does not test for a difference between models.
+
 Use an offline, interactive report and a separate manuscript figure. Start with a plain-language question. Make each flow step explain one real operation and the number it acts on. Show what was excluded and why. Do not animate fictitious progress. Announce holds in words. Keep simulation labels visible, even in exports.
 
 One visual argument per figure. The effect plot asks which shifts are distinguishable from zero and with what uncertainty. Keep the zero line visible, label the reference and comparison, and pair colour with position and shape. The linked donor view exposes heterogeneity. Paired lines are permitted only for the same person. Never imply a donor identity across groups for unpaired designs. Use exact adjusted P values from effects.tsv, not stars. Distinguish pointwise intervals from multiplicity control. Label the selection rule.

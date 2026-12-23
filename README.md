@@ -5,7 +5,8 @@
 <h3 align="center">Pick a gene. Check every donor.</h3>
 
 <p align="center">
-  <a href="https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html"><strong>↓ Demo</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/Nigmat-future/BioDrop/releases/download/v0.3.0/BioDrop-GSE52778.html"><strong>↓ Demo</strong></a> &nbsp; · &nbsp;
+  <a href="#compare-models">Compare models</a> &nbsp; · &nbsp;
   <a href="#quickstart">Install</a> &nbsp; · &nbsp;
   <a href="#the-study">Study</a> &nbsp; · &nbsp;
   <a href="biodrop/README.md">中文</a>
@@ -21,12 +22,20 @@ Ask **Claude Code** to compare two groups. BioDrop builds an interactive RNA-seq
 
 We asked whether **CRISPLD2** expression rose in every donor after dexamethasone. Follow the lines in this public airway study.
 
-[![Four views of the GSE52778 report. Select CRISPLD2 on the volcano plot, inspect FKBP5 in four paired donors, compare eight genes on a heatmap and check estimates against the paper.](docs/walkthrough.gif)](https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html)
+[![Four views of the GSE52778 report. Select CRISPLD2 on the volcano plot, inspect FKBP5 in four paired donors, compare eight genes on a heatmap and check estimates against the paper.](docs/walkthrough.gif)](https://github.com/Nigmat-future/BioDrop/releases/download/v0.3.0/BioDrop-GSE52778.html)
 
 <p align="center">
-  <a href="https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html"><strong>Explore GSE52778 offline ↗</strong></a><br/>
-  <sub>One HTML file · Chinese controls · English Methods · No installation needed to view</sub>
+  <a href="https://github.com/Nigmat-future/BioDrop/releases/download/v0.3.0/BioDrop-GSE52778.html"><strong>Explore GSE52778 offline ↗</strong></a><br/>
+  <sub>One HTML file · Model comparison and Methods in English · Other controls in Chinese · No installation needed</sub>
 </p>
+
+## Compare models
+
+**Which genes cross the threshold?** Open the [offline demo](https://github.com/Nigmat-future/BioDrop/releases/download/v0.3.0/BioDrop-GSE52778.html) and select **Compare models**. The first list shows the 1,368 genes that passed BH-adjusted P < 0.05 in only one fit. Select a gene to inspect it, or use **Export TSV** to save every matching row.
+
+[![The two fits share 2,369 significant genes. Another 40 pass only with the ERCC term and 1,328 only without it. The table shows log2 fold changes and adjusted P values side by side.](docs/models.png)](https://github.com/Nigmat-future/BioDrop/releases/download/v0.3.0/BioDrop-GSE52778.html)
+
+Try **Both** and then **Opposite signs only**. None of the 2,369 shared hits switched direction. Change the filter to **All genes** and 2,081 estimates have opposite signs. All 2,081 missed the threshold in both fits. A change in sign alone gives little reason to infer a biological reversal.
 
 ## Quickstart
 
@@ -44,7 +53,7 @@ We asked whether **CRISPLD2** expression rose in every donor after dexamethasone
 
 **Same eight samples. Two different gene lists.** A single technical term moved the count from **2,409** to **3,697** significant genes. Yet the estimate for CRISPLD2 barely changed, and expression rose in all four donors.
 
-[![Two volcano plots comparing models with and without the ERCC label. CRISPLD2 was estimated at 6.14-fold and 6.20-fold, respectively.](docs/biodrop.png)](https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html)
+[![Two volcano plots comparing models with and without the ERCC label. CRISPLD2 was estimated at 6.14-fold and 6.20-fold, respectively.](docs/biodrop.png)](https://github.com/Nigmat-future/BioDrop/releases/download/v0.3.0/BioDrop-GSE52778.html)
 
 Of 316 published hits, 295 matched uniquely. All 295 agreed in direction. The other 21 stay in the denominator. This is a reanalysis of the same study, so it cannot establish independent replication.
 
@@ -103,7 +112,7 @@ The seeded demo previews the interface without issuing review decisions. To try 
 <details>
 <summary><strong>Manual installation, tests and privacy</strong></summary>
 
-[Download the plugin ZIP](https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-0.2.0.zip) and place the extracted `biodrop` directory under `~/.claude/skills/`, keeping the hidden `.claude-plugin` folder. Choose one installation method to avoid duplicate hooks. Check the manual install with `claude plugin details biodrop@skills-dir`.
+[Download the plugin ZIP](https://github.com/Nigmat-future/BioDrop/releases/download/v0.3.0/BioDrop-0.3.0.zip) and place the extracted `biodrop` directory under `~/.claude/skills/`, keeping the hidden `.claude-plugin` folder. Choose one installation method to avoid duplicate hooks. Check the manual install with `claude plugin details biodrop@skills-dir`.
 
 To run the offline tests from a checkout, use a Python virtual environment.
 
@@ -111,6 +120,8 @@ To run the offline tests from a checkout, use a Python virtual environment.
 python -m pip install -r biodrop/requirements.txt pytest
 python -m pytest -q
 ```
+
+Run the model comparison tests with Node.js 18+ using `node --test tests/models.test.js`.
 
 The full GEO replay test requires the local study cache. The remaining tests use synthetic data and offline fixtures.
 
