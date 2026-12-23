@@ -1,426 +1,266 @@
-"""Synthetic-only end-to-end checks, using Claude-shaped events, never real approvals."""
+"""What must hold for the count to mean anything. Toy numbers only, never evidence about biology."""
 
+import base64
+import csv
 import json
-from hashlib import sha256
 import re
-from zipfile import ZipFile
+import shutil
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
 import pytest
-import anndata as ad
-from scipy.sparse import csr_matrix
 
-import analysis as a
-import review
-import run
-import delivery
-import t3_review
-from example import generate
-from report import render
+SKILL = Path(__file__).resolve().parents[1] / "biodrop/skills/analyze"
+sys.path.insert(0, str(SKILL))
+import biodrop as b  # noqa: E402
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "biodrop" / "scripts"
+GENES = [f"G{i}" for i in range(40)]
+
+
+def write(path, value):
+    path.write_text(json.dumps(value), encoding="utf-8")
+
+
+def fits(study, change=lambda run, gene, row: row):
+    """G0 to G19 respond, the rest do not. `change` edits one row, or drops it by returning None."""
+    for run in b.load(study / "runs.json")["runs"]:
+        with (study / "fits" / f"{run['id']}.tsv").open("w", newline="") as handle:
+            out = csv.writer(handle, delimiter="\t")
+            out.writerow(["feature", "effect", "low", "high", "p"])
+            for i, gene in enumerate(GENES):
+                sign = 1 if i % 2 == 0 else -1
+                row = [sign * 2.0, sign * 2 - 0.5, sign * 2 + 0.5, 1e-6] if i < 20 else [sign * 0.1, -0.4, 0.4, 0.8]
+                row = change(run, gene, row)
+                if row:
+                    out.writerow([gene, *row])
 
 
 @pytest.fixture
-def data(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    rng = np.random.default_rng(128)
-    md = pd.DataFrame(
-        {
-            "id": [f"o{i}" for i in range(12)],
-            "donor": [f"d{i}" for i in range(12)],
-            "group": ["A"] * 6 + ["B"] * 6,
-            "batch": ["X", "Y"] * 6,
-        }
-    )
-    x = rng.negative_binomial(15, 0.18, size=(150, 12))
-    x[0, 6:] *= 8
-    x[-1, :] = 0
-    counts = pd.DataFrame(
-        x, index=[f"G{i}" for i in range(len(x))], columns=md.id.tolist()
-    )
-    cfg = dict(
-        counts="x.csv",
-        metadata="m.csv",
-        question="B vs A?",
-        raw_counts_confirmed=True,
-        provenance="simulation",
-        modality="bulk",
-        level="basic",
-        groups=["A", "B"],
-        design="independent",
-        context="tissue",
-        features=["G0"],
-    )
-    return md, counts, cfg
+def study(tmp_path):
+    plan = dict(
+        question="Does G0 rise? <script>alert(1)</script>", contrast=["A", "B"], unit={"name": "donor", "n": 3}, targets=["G0"],
+        choices={"Model": {"options": ["Donor", "Donor + batch"], "why": "x"}, "Test": {"options": ["T1", "T2", "T3"], "why": "y"}},
+        skip=[{"when": {"Model": "Donor + batch", "Test": "T3"}, "why": "singular"}], omit=["d1", "d2", "d3"],
+        facts={"18 h": "methods section"},
+    )  # fmt: skip
+    write(tmp_path / "plan.json", plan)
+    write(tmp_path / "claims.json", [claim()])
+    b.freeze(tmp_path)
+    fits(tmp_path)
+    return tmp_path
 
 
-def plan(data):
-    md, counts, cfg = data
-    counts.to_csv("x.csv", index_label="gene")
-    md.to_csv("m.csv", index=False)
-    a.dump(Path("request.json"), cfg)
-    return run.start(Path("request.json"))
+def claim(gene="G0", expect="up", say="G0 rises {effect}-fold after 18 h.", limit="Same {n} donors.", **more):
+    return dict(feature=gene, expect=expect, say=say, limit=limit, **more)
 
 
-def event(root, stage, verdict="pass", checks=None):
-    answer = dict(
-        stage=stage,
-        run=root.name,
-        snapshot=review.snapshot(root, stage),
-        verdict=verdict,
-        reason="TEST",
-        limits="TEST",
-        checks=checks or {},
-    )
-    return dict(
-        hook_event_name="SubagentStop",
-        agent_type="biodrop:reviewer",
-        agent_id="synthetic-" + stage,
-        last_assistant_message=json.dumps(answer),
-        cwd=str(root.parents[1]),
-    )
+def report(study):
+    b.build(study)
+    page = (study / "report.html").read_text(encoding="utf-8")
+    return page, json.loads(re.search(r'id="meta">(.*?)</script>', page, re.S)[1])
 
 
-def test_cli_chain(data):
-    root = plan(data)
-
-    def cli(*args, fail=False):
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                str(SCRIPTS / "run.py"),
-                args[0],
-                root.name,
-                *args[1:],
-            ],
-            capture_output=True,
-            encoding="utf8",
-            errors="replace",
-        )
-        assert bool(result.returncode) == fail, result.stderr
-        return result.stdout
-
-    cli("compute", fail=True)
-    payload = event(root, "design")
-    subprocess.run(
-        [sys.executable, "-I", str(SCRIPTS / "review.py")],
-        input=json.dumps(payload).encode(),
-        check=True,
-    )
-    cli("compute")
-    with pytest.raises(ValueError, match="fresh reviewer"):
-        review.record({**event(root, "analysis"), "agent_id": payload["agent_id"]})
-    tab = pd.read_csv(root / "analysis/effects.tsv", sep="\t", index_col=0)
-    assert tab.loc["G0", "log2FoldChange"] > 1 and tab.loc["G0", "padj"] < 0.05
-    assert a.read(root / "analysis/summary.json")["filtered"] == 1
-    assert "batch" in a.read(root / "design/summary.json")["formula"]
-    from statsmodels.stats.multitest import multipletests
-
-    valid = tab.dropna(subset=["pvalue"])
-    np.testing.assert_allclose(
-        valid.padj, multipletests(valid.pvalue, method="fdr_bh")[1], rtol=1e-6
-    )
-    (root / "analysis/private-notes.tsv").write_text("PRIVATE")
-    review.record(event(root, "analysis"))
-    for name in ["../design/request.json", "private-notes.tsv", "comparison.tsv"]:
-        with pytest.raises(ValueError, match="Evidence"):
-            run.draft(
-                root,
-                [
-                    dict(
-                        id="C1",
-                        text="G0",
-                        genes=["G0"],
-                        strength="exploratory",
-                        limit="Test",
-                        evidence=[name],
-                    )
-                ],
-            )
-    a.dump(
-        Path("claims.json"),
-        [
-            dict(
-                id="C1",
-                text="G0 higher in B <script>alert(1)</script>",
-                genes=["G0"],
-                strength="supported",
-                limit="synthetic",
-            )
-        ],
-    )
-    cli("draft", "claims.json")
-    cli("release", fail=True)
-    assert not (root / "report.html").exists()
-    assert not list(root.glob("*.zip"))
-    with pytest.raises(ValueError):
-        review.record(event(root, "claims"))
-    with pytest.raises(ValueError):
-        review.record(
-            event(
-                root,
-                "claims",
-                checks={"C1": dict(judgment="unsupported", reason="TEST")},
-            )
-        )
-    review.record(
-        event(root, "claims", checks={"C1": dict(judgment="supported", reason="TEST")})
-    )
-    cli("release")
-    report = (root / "report.html").read_text(encoding="utf-8")
-    assert "G0 higher" in report and "<script>alert" not in report and "三轮" in report
-    with ZipFile(root / f"BioDrop-{root.name}.zip") as z:
-        checks = z.read("SHA256SUMS").decode().splitlines()
-        assert len(checks) == len(z.namelist()) - 1
-        for line in checks:
-            expected, name = line.split("  ")
-            assert sha256(z.read(name)).hexdigest() == expected
-        assert not any(
-            p.endswith(
-                ("private-notes.tsv", "counts.tsv", "request.json", "metadata.tsv")
-            )
-            for p in z.namelist()
-        )
-        assert set(re.findall(r'href="([^"]+)"', report)) <= set(z.namelist())
-        assert len(json.loads(z.read("reviews.json"))) == 3
-        for name in z.namelist():
-            if name.endswith((".json", ".html", ".txt")):
-                assert b"agent_id" not in z.read(name)
-                assert str(root.parent.parent).encode() not in z.read(name)
-        assert z.read("report.html") == (root / "report.html").read_bytes()
-    doc = json.loads(
-        report.split('id="dataset" type="application/json">')[1].split("</script>")[0]
-    )
-    assert not doc["secondary"] and not doc["paper"]
-    assert all(len(r) == 12 for r in doc["rows"]) and list(doc["profiles"]) == ["G0"]
-    (root / "analysis/effects.tsv").write_text("changed")
-    cli("release", fail=True)
+def verdict(study, *claims):
+    write(study / "claims.json", claims)
+    return report(study)[1]["claims"][0]
 
 
-def test_no_unreviewed_export(data):
-    root = plan(data)
-    with pytest.raises(ValueError, match="pending"):
-        delivery.bundle(root)
-    review.record(event(root, "design", "revise"))
-    with pytest.raises(ValueError, match="did not pass"):
-        delivery.bundle(root)
-    assert not list(root.glob("*.zip"))
+def edit(study, **change):
+    write(study / "plan.json", {**b.load(study / "plan.json"), **change})
 
 
-def test_t3_incomplete_or_mismatched(data):
-    root = plan(data)
-    task = dict(
-        status="completed",
-        workState="result_available",
-        hasPendingChildRuns=False,
-        hasPendingQuestion=False,
-        taskId="node:delegated-task:synthetic",
-        childThreadId="thread:delegated-task:synthetic",
-        childRunId="R",
-        latestTerminalRunId="R",
-        latestTerminalStatus="completed",
-        providerInstanceId="test",
-        executedModel="test",
-        latestTerminalSummary=None,
-        summary=event(root, "design", "stop")["last_assistant_message"],
-    )
-    for change in (
-        {"status": "failed"},
-        {"hasPendingQuestion": True},
-        {"latestTerminalRunId": "S"},
-        {"latestTerminalSummary": "different"},
-        {"executedModel": None},
-        {"hasPendingChildRuns": True},
-    ):
-        with pytest.raises(ValueError):
-            t3_review.completed({**task, **change})
-    assert not (root / "design.review.json").exists()
-    t3_review.completed(task)
-    with pytest.raises(ValueError, match="did not pass"):
-        review.passed(root, "design")
+def test_every_combination_is_enumerated_before_results(study):
+    runs = b.load(study / "runs.json")
+    assert [bool(r["omit"]) for r in runs["runs"]] == [False] * 5 + [True] * 3
+    assert runs["runs"][0]["choices"] == {"Model": "Donor", "Test": "T1"} and not runs["after_results"]
 
 
-def test_private_profiles_require_boolean(data):
-    data[2]["include_profiles"] = "false"
-    with pytest.raises(ValueError, match="boolean"):
-        plan(data)
+def test_a_frozen_analysis_cannot_be_withdrawn(study):
+    edit(study, choices={"Model": {"options": ["Donor"], "why": "x"}, "Test": {"options": ["T1", "T2", "T3"], "why": "y"}}, skip=[])
+    with pytest.raises(SystemExit, match="cannot be withdrawn"):
+        b.freeze(study)
+    with pytest.raises(SystemExit, match="disagree"):
+        b.build(study)
 
 
-def test_alt_report(data):
-    data[2].update(sensitivity=True, include_profiles=True)
-    root = plan(data)
-    run.compute(root)
-    html = render(root, inline=True).read_text(encoding="utf-8")
-    doc = json.loads(
-        html.split('id="dataset" type="application/json">')[1].split("</script>")[0]
-    )
-    assert len(doc["rows"]) == 149
-    assert doc["secondary"]["formula"] == "~ condition"
-    assert all(len(r[12]) == 12 for r in doc["rows"])
-    assert (
-        sum(r[8] is not None and r[8] < 0.05 for r in doc["rows"])
-        == doc["secondary"]["hits"]
-    )
-    assert "href=" not in html
+def test_a_later_analysis_is_marked_and_must_be_run(study):
+    choices = b.load(study / "plan.json")["choices"]
+    edit(study, choices={**choices, "Filter": {"options": ["low", "high"], "why": "z"}})
+    b.freeze(study)
+    runs = b.load(study / "runs.json")["runs"]
+    assert [r["id"] for r in runs[:8]] == [f"a{i:02}" for i in range(1, 9)] and len(runs) == 13
+    assert all(r["added"] and r["choices"]["Filter"] == "high" for r in runs[8:])
+    with pytest.raises(SystemExit, match="no fits for a09"):
+        b.build(study)
 
 
-def test_spatial(data):
-    md, counts, cfg = data
-    cfg.update(modality="spatial", subset="inner", level="advanced")
-    md["section"] = md.donor
-    md["region"] = "inner"
-    md["x"], md["y"] = 5, 8
-    outside = md.assign(region="outer", x=6, id="z" + md.id)
-    combined = pd.concat([md, outside])
-    matrix = pd.concat([counts, counts.set_axis(outside.id, axis=1)], axis=1)
-    root = plan((combined, matrix, cfg))
-    assert a.read(root / "design/summary.json")["retained"] == 12
-    total, units = a.frames(root / "design")
-    assert total.G0.sum() == counts.loc["G0"].sum()
-    assert (units.used == "1").all() and (units.available == "2").all()
-    review.record(event(root, "design"))
-    review.passed(root, "design")
-    run.compute(root)
-    assert (root / "analysis/omit-donor.tsv").exists()
-    assert render(root).is_file()
-    outside["x"] = 5
-    with pytest.raises(ValueError, match="coordinates"):
-        plan((pd.concat([md, outside]), matrix, cfg))
+def test_a_crashed_analysis_stays_in_the_denominator(study):
+    (study / "fits/a03.tsv").unlink()
+    edit(study, failed={"a03": "did not converge"})
+    result = verdict(study, claim())
+    assert (result["held"], result["tested"], result["total"], result["verdict"]) == (4, 4, 5, "tested")
 
 
-def test_single_sparse(data):
-    md, counts, cfg = data
-    md["cell_type"] = "type1"
-    md["organoid"] = "org-" + md.id
-    md["line"] = "l-" + md.donor
-    obs = pd.concat([md, md.assign(id="b" + md.id)], ignore_index=True).set_index("id")
-    mat = csr_matrix(np.vstack([counts.T, counts.T]))
-    h = ad.AnnData(X=mat, obs=obs, var=pd.DataFrame(index=counts.index))
-    cfg.update(counts="x.h5ad", context="organoid", modality="single", subset="type1")
-    del cfg["metadata"]
-    h.write_h5ad("x.h5ad")
-    a.dump(Path("request.json"), cfg)
-    with pytest.raises(ValueError, match="layers"):
-        run.start(Path("request.json"))
-    h.layers["counts"] = mat
-    h.write_h5ad("x.h5ad")
-    root = run.start(Path("request.json"))
-    total, units = a.frames(root / "design")
-    assert len(total) == 12 and (units.used == "2").all()
-    assert total.G0.sum() == 2 * counts.loc["G0"].sum()
+def test_plan_written_after_results_says_so(study):
+    (study / "runs.json").unlink()
+    b.freeze(study)
+    assert report(study)[1]["late"] is True
 
 
-@pytest.mark.parametrize(
-    "fault",
-    [
-        "pairing",
-        "id",
-        "duplicates",
-        "negative",
-        "fraction",
-        "empty",
-        "missing",
-        "pool",
-        "batch_missing",
-    ],
-)
-def test_reject_bad_input(data, fault):
-    md, c, cfg = data
-    if fault == "pairing":
-        cfg["design"] = "paired"
-    if fault == "id":
-        md.loc[0, "id"] = "x"
-    if fault == "duplicates":
-        c.columns = ["o0"] * 12
-    if fault == "negative":
-        c.iloc[0, 0] = -1
-    if fault == "fraction":
-        c[c.columns[0]] = c.iloc[:, 0].astype(float) + 0.01
-    if fault == "empty":
-        c.iloc[:, 0] = 0
-    if fault == "missing":
-        md.loc[0, "donor"] = ""
-    if fault == "pool":
-        md.loc[0, "donor"] = "d2"
-    if fault == "batch_missing":
-        md.loc[1, "batch"] = "unknown"
-    with pytest.raises(ValueError):
-        plan(data)
+def test_verdicts_are_counted_and_name_the_choice(study):
+    assert verdict(study, claim())["verdict"] == "holds"
+    fits(study, lambda run, g, row: [0.1, -1, 1, 0.9] if g == "G0" and run["choices"]["Model"] == "Donor + batch" else row)
+    result = verdict(study, claim())
+    assert result["verdict"] == "depends" and result["swing"] == ["Model", "Donor + batch", 0, 2] and result["held"] == 3
+    assert verdict(study, claim(expect="down"))["verdict"] == "fails"
 
 
-def test_blocked(data):
-    md, c, cfg = data
-    md["batch"] = md.group
-    root = plan(data)
-    with pytest.raises(ValueError, match="blocked"):
-        review.record(event(root, "design"))
-    review.record(event(root, "design", "stop"))
-    with pytest.raises(ValueError, match="did not pass"):
-        review.passed(root, "design")
-    assert "已暂停" in render(root).read_text(encoding="utf8")
+def test_identical_results_are_not_counted_as_extra_support(study):
+    assert verdict(study, claim())["kinds"] == 1
+    fits(study, lambda run, g, row: [row[0] + 0.01 * int(run["id"][1:]), *row[1:]] if g == "G0" else row)
+    assert "kinds" not in verdict(study, claim())
 
 
-def test_pseudoreplicates(data):
-    md, c, cfg = data
-    md["donor"] = md.group
-    md["batch"] = "batch1"
-    md["cell_type"] = "c"
-    cfg.update(modality="single")
-    root = plan(data)
-    assert a.read(root / "design/summary.json")["donors"] == 2
-    with pytest.raises(ValueError, match="blocked"):
-        review.record(event(root, "design"))
+def test_one_donor_can_overturn_a_claim(study):
+    fits(study, lambda run, g, row: [-0.2, -1, 1, 0.9] if g == "G0" and run["omit"] == "d2" else row)
+    result = verdict(study, claim())
+    assert result["verdict"] == "unit" and result["turned"] == ["d2"] and result["held"] == 5
 
 
-def test_integrity(data):
-    root = plan(data)
-    msg = event(root, "design")
-    review.record({**msg, "agent_type": "other"})
-    with pytest.raises(ValueError, match="pending"):
-        review.passed(root, "design")
-    (root / "design/units.tsv").write_text("altered")
-    with pytest.raises(ValueError, match="changed"):
-        review.record(msg)
-    Path("x.csv").write_text("changed")
-    with pytest.raises(ValueError, match="changed"):
-        run.verify(root)
+def test_no_change_needs_a_margin_and_a_narrow_interval(study):
+    with pytest.raises(SystemExit, match="margin"):
+        verdict(study, claim("G30", "flat", "G30 is flat."))
+    assert verdict(study, claim("G30", "flat", "G30 is flat.", margin=0.5))["verdict"] == "holds"
+    assert verdict(study, claim("G30", "flat", "G30 is flat.", margin=0.3))["verdict"] == "fails"
 
 
-def test_demo(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    root = run.start(generate(tmp_path / "demo"))
-    run.compute(root)
-    m = a.read(root / "analysis/summary.json")
-    assert m["tested"] + m["filtered"] + m["unavailable"] == 400
-    assert m["direction"]["EPCAM"]["concordant"] == 7
-    assert m["direction"]["KRT20"]["concordant"] == 8
-    assert (
-        pd.read_csv(root / "analysis/omit-donor.tsv", sep="\t", index_col=0).at[
-            "D04", "EPCAM"
-        ]
-        < 0
-    )
-    run.status(root)
-    with pytest.raises(ValueError, match="pending"):
-        render(root, final=True)
-    report = render(root).read_text(encoding="utf-8")
-    assert "模拟数据" in report and "D04" in report and "未经完整审核" in report
-    with pytest.raises(ValueError, match="exploratory"):
-        run.draft(
-            root,
-            [
-                dict(
-                    id="C1",
-                    text="Bad claim",
-                    strength="supported",
-                    limit="X",
-                    genes=["EPCAM"],
-                )
-            ],
-        )
+@pytest.mark.parametrize("say", ["G0 rises 4-fold.", "G0 rises {effect}-fold in 9 donors.", "G0 rises {effect}-fold, P = 0.001."])
+def test_a_typed_number_stops_the_build(study, say):
+    with pytest.raises(SystemExit, match="typed by hand"):
+        verdict(study, claim(say=say))
+
+
+def test_names_with_digits_are_not_typed_numbers(study):
+    assert verdict(study, claim(say="G0 rises {effect}-fold in CD14+ and FCGR3A cells, not in CXCL10-high donor N061011."))
+
+
+def test_rewriting_the_plan_after_the_freeze_is_reported(study):
+    assert report(study)[1]["edited"] == []
+    edit(study, data="other samples", failed={}, facts={"18 h": "methods", "2 mM": "methods"})
+    assert report(study)[1]["edited"] == ["data"]
+
+
+def test_donor_changes_are_computed_not_typed(study):
+    edit(study, value="log2(count + 1)")
+    lines = ["feature\tunit\tgroup\tvalue"] + [f"G0\td{i}\t{g}\t{v}" for i, change in ((1, 1), (2, 3), (3, -1)) for g, v in (("A", 5), ("B", 5 + change))]
+    (study / "units.tsv").write_text("\n".join(lines))
+    say = verdict(study, claim(say="G0 rises in {units} of {n} donors, {unit_min} to {unit_max}-fold."))["say"]
+    assert [part["v"] for part in say if isinstance(part, dict)] == ["2", "3", "0.50", "8.00"]
+
+
+def test_the_interval_quoted_is_the_widest_one(study):
+    fits(study, lambda run, g, row: [2.0, 1.0, 4.0, 1e-3] if g == "G0" and run["id"] == "a03" else row)
+    say = verdict(study, claim(say="G0 rises {effect}-fold ({low} to {high})."))["say"]
+    assert [part["v"] for part in say if isinstance(part, dict)] == ["4.00", "2.00", "16.0"]
+
+
+def test_a_reversed_contrast_stops_the_build(study):
+    fits(study, lambda run, g, row: [-row[0], -row[2], -row[1], row[3]] if run["id"] == "a04" else row)
+    with pytest.raises(SystemExit, match="a04 points the other way"):
+        b.build(study)
+
+
+def test_cells_cannot_pose_as_donors(study):
+    lines = ["feature\tunit\tgroup\tvalue"] + [f"G0\tcell{i}\t{'AB'[i % 2]}\t1" for i in range(40)]
+    (study / "units.tsv").write_text("\n".join(lines))
+    with pytest.raises(SystemExit, match="not replicates"):
+        b.build(study)
+
+
+def test_adjustment_is_benjamini_hochberg_within_layer(tmp_path):
+    p = [0.01, 0.04, 0.03, 0.2, 0.5]
+    body = "".join(f"{layer}\tg{i}\t1\t0\t2\t{x}\n" for layer in "xy" for i, x in enumerate(p))
+    (tmp_path / "a.tsv").write_text("layer\tfeature\teffect\tlow\thigh\tp\n" + body + "x\tskip\tNA\tNA\tNA\tNA\n")
+    table = b.Table({}, *b.fit(tmp_path / "a.tsv"))
+    assert len(table.index) == 10 and ("x", "skip") not in table
+    for layer in "xy":
+        assert [round(table[layer, f"g{i}"][3], 6) for i in range(5)] == [0.05, 0.066667, 0.066667, 0.25, 0.5]
+
+
+def test_page_votes_match_the_exact_tables(study):
+    """Values are rounded to 16 bits for the page. A call must never change side."""
+    near = {"G0": 0.05 * 20 / 40 * (1 - 1e-9), "G1": 0.05 * 20 / 40, "G2": 0.05 * 20 / 40 * (1 + 1e-9)}
+    fits(study, lambda run, g, row: [*row[:3], near.get(g, row[3] if row[3] > 0.1 else 0.05 * 20 / 40)])
+    page, meta = report(study)
+    raw = zlib.decompress(base64.b64decode(re.search(r'id="data">(.*?)</script>', page)[1]))
+    names = json.loads(zlib.decompress(base64.b64decode(meta["names"])))
+    size, blocks = 4 * len(names), []
+    assert len(raw) == 2 * size * len(meta["ids"])
+    for r, run in enumerate(meta["ids"]):
+        half = raw[2 * size * r :][: 2 * size]
+        parent = blocks[meta["parents"][r]] if r else [0] * size
+        blocks.append([(half[i] | half[size + i] << 8) ^ parent[i] for i in range(size)])
+        exact = b.Table({}, *b.fit(study / "fits" / f"{run}.tsv"))
+        for f, name in enumerate(names):
+            effect, below, skew, code = (blocks[r][k * len(names) + f] for k in range(4))
+            sign = 0 if not effect else 1 if effect < 32768 else -1
+            assert (0 if code <= meta["cut"] else sign) == b.call(exact[tuple(name)])
+            low, high = ((x + 32768) % 65536 - 32768 for x in (effect - below, effect + below + skew))
+            assert abs(low / meta["scale"] - exact[tuple(name)][1]) < 1e-3 > abs(high / meta["scale"] - exact[tuple(name)][2])
+
+
+def test_the_second_opinion_expires_when_evidence_changes(study):
+    seal = report(study)[1]["evidence"]
+    write(study / "skeptic.json", {"evidence": seal, "claims": [{"stands": True, "reason": "ok"}]})
+    assert report(study)[1]["review"] == "current"
+    fits(study, lambda run, g, row: [row[0] * 1.01, *row[1:]] if g == "G9" else row)
+    meta = report(study)[1]
+    assert meta["review"] == "stale" and meta["skeptic"] == {}
+
+
+def test_an_objection_reaches_the_reader(study):
+    seal = report(study)[1]["evidence"]
+    for claims in ({"G0": {"stands": True, "reason": "x"}}, [], [{"stands": "no", "reason": "x"}], [{"stands": False}]):
+        write(study / "skeptic.json", {"evidence": seal, "claims": claims})
+        with pytest.raises(SystemExit, match="skeptic.json"):
+            b.build(study)
+    write(study / "skeptic.json", {"evidence": seal, "claims": [{"stands": False, "reason": "labels are swapped"}]})
+    meta = report(study)[1]
+    assert meta["review"] == "objected" and meta["skeptic"]["claims"][0]["reason"] == "labels are swapped"
+
+
+@pytest.mark.parametrize("value,shown", [(1712.3, "1,712"), (536.2, "536"), (61.23, "61.2"), (6.184, "6.18"), (0.52, "0.52"), (0.0312, "0.031")])
+def test_large_folds_are_readable(value, shown):
+    assert b.short(value) == shown
+
+
+def test_a_sandbox_without_worker_processes_gives_the_same_report(study, monkeypatch):
+    one = report(study)[1]["evidence"]
+    monkeypatch.setattr(b, "LARGE", 0)
+    monkeypatch.setattr(b, "ProcessPoolExecutor", lambda: (_ for _ in ()).throw(PermissionError("sandbox")))
+    assert report(study)[1]["evidence"] == one
+
+
+def test_text_from_data_cannot_run(study):
+    page, _ = report(study)
+    assert "<script>alert" not in page and "\\u003cscript>alert" in page
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_page_script_parses_and_speaks_both_languages(tmp_path):
+    script = re.findall(r"<script>(.*?)</script>", (SKILL / "page.html").read_text(encoding="utf-8"), re.S)[-1]
+    words = script[script.index("const WORDS") : script.index("const M =")]
+    code = words + "const k = (o) => Object.keys(o).sort().join(); if (k(WORDS.en) !== k(WORDS.zh)) throw 1;"
+    code += "for (const x in WORDS.en) if (typeof WORDS.en[x] === 'string') { const h = (s) => (s.match(/\\{\\w+\\}/g) || []).sort().join();"
+    code += "if (h(WORDS.en[x]) !== h(WORDS.zh[x])) throw x; } if (/[\\u4e00-\\u9fff]/.test(JSON.stringify(WORDS.en))) throw 2;"
+    (tmp_path / "words.js").write_text(code, encoding="utf-8")
+    (tmp_path / "page.js").write_text(script, encoding="utf-8")
+    subprocess.run(["node", tmp_path / "words.js"], check=True)
+    subprocess.run(["node", "--check", tmp_path / "page.js"], check=True)
+
+
+def test_the_skill_stays_small():
+    assert len((SKILL / "SKILL.md").read_text(encoding="utf-8").split()) < 650
+    assert {p.name for p in SKILL.iterdir() if p.is_file()} == {"SKILL.md", "skeptic.md", "biodrop.py", "page.html"}

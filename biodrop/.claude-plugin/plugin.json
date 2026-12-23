@@ -1,11 +1,8 @@
 {
   "name": "biodrop",
-  "author": {"name": "BioDrop"},
-  "network": {"hosts": [
-    "www.ncbi.nlm.nih.gov", "ftp.ncbi.nlm.nih.gov", "www.ebi.ac.uk",
-    "bioconductor.org", "journals.plos.org",
-    "corpus-prod.f505aadad1e46610c8f8563037eb3c4b.r2.cloudflarestorage.com"
-  ]},
-  "version": "0.3.0",
-  "description": "Explore human RNA counts and public GEO studies in a linked visual report with independent design, analysis and claim reviews."
+  "author": {"name": "Nigmat-future"},
+  "version": "1.0.0",
+  "description": "Ask a question of omics data. Your agent runs every defensible analysis and shows which findings survive them all.",
+  "repository": "https://github.com/Nigmat-future/BioDrop",
+  "license": "MIT"
 }

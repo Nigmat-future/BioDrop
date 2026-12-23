@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="@@lang@@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>@@title@@</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #fcfcfa; --ink: #13293d; --dim: #52687a; --rule: #dbe1e4; --tint: #f0f4f6;
+  --up: #b84414; --down: #185fa9; --quiet: #9aabb9; --good: #146955; --warn: #93500a;
+  --serif: Baskerville, "Libre Baskerville", Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
+  --sans: "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #10181f; --ink: #e8eef2; --dim: #9db0bf; --rule: #2a3843; --tint: #182530;
+    --up: #f08a55; --down: #6fabee; --quiet: #5d7080; --good: #6fcab0; --warn: #e5a75c;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.55 var(--sans); overflow-wrap: anywhere; }
+main { max-width: 1180px; margin: auto; padding: 26px clamp(16px, 4vw, 52px) 48px; }
+h1, h2, h3, p, dl, dd, ul, table { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--down); outline-offset: 3px; }
+header, #bar, #bar > div, .foot { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 7px; font: 700 1.55rem/1 var(--serif); letter-spacing: -.04em; }
+#stamp { margin-left: auto; font-size: .86rem; font-weight: 600; color: var(--warn); }
+#stamp.current { color: var(--good); }
+#stamp.objected { color: var(--up); }
+h1 { font: 500 1.06rem/1.5 var(--sans); color: var(--dim); margin: 34px 0 8px; max-width: 100ch; }
+#answer { font: 500 clamp(1.5rem, 3vw, 2.25rem)/1.32 var(--serif); letter-spacing: -.015em; text-wrap: pretty; max-width: 34em; }
+#answer b, .claim h3 b { font-weight: inherit; text-decoration: underline dotted 1.5px; text-underline-offset: .18em; text-decoration-color: var(--quiet); }
+.small b, #answerLimit b { font-weight: inherit; }
+.verdict { display: block; font: 600 .93rem/1.5 var(--sans); margin-top: 12px; color: var(--warn); }
+.verdict.holds { color: var(--good); }
+.verdict.fails, .verdict.unit { color: var(--up); }
+#answerLimit { color: var(--dim); font-size: .93rem; margin-top: 4px; max-width: 100ch; }
+#strip { margin-top: 30px; }
+#strip svg { display: block; width: 100%; margin: 8px 0 4px; }
+#strip a { cursor: pointer; }
+.few #tally, .few #map, .few #key, .few #saveMap { display: none; }
+.few #stage { grid-template-columns: minmax(0, 620px); border-top: 1px solid var(--rule); padding-top: 18px; }
+.few #bar { margin-top: 32px; }
+#tally { display: grid; grid-template-columns: auto auto 1fr; gap: 0 clamp(24px, 5vw, 64px); align-items: end; margin: 40px 0 26px; padding-top: 22px; border-top: 1.5px solid var(--ink); }
+#tally strong { display: block; font: 500 clamp(2.3rem, 6vw, 4rem)/1 var(--serif); letter-spacing: -.025em; font-variant-numeric: lining-nums tabular-nums; }
+#tally div:nth-child(2) strong { color: var(--good); }
+#tally span, #tally p { font-size: .92rem; color: var(--dim); line-height: 1.5; }
+#tally p { max-width: 42ch; justify-self: end; }
+#bar { justify-content: space-between; min-height: 58px; padding: 10px 0; border-top: 1px solid var(--rule); }
+#play { border-radius: 99px; background: var(--ink); color: var(--page); font-weight: 600; font-size: .9rem; padding: 8px 17px; white-space: nowrap; }
+#now { font-size: .92rem; }
+#now b { font-variant-numeric: tabular-nums; }
+.find { position: relative; }
+input[type=search], select { background: var(--page); border: 1px solid var(--rule); border-radius: 5px; padding: 7px 10px; font-size: .9rem; max-width: 100%; }
+#hits { position: absolute; z-index: 4; right: 0; top: calc(100% + 4px); width: max(100%, 220px); background: var(--page); border: 1px solid var(--rule); box-shadow: 0 12px 28px #0c1c2a24; padding: 4px; }
+#hits button { display: block; width: 100%; text-align: left; padding: 7px 9px; }
+#hits button:hover, #hits button:focus { background: var(--tint); }
+#stage { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(230px, 1fr); gap: clamp(18px, 3vw, 40px); }
+#map { position: relative; height: clamp(330px, 38vw, 450px); }
+#map canvas, #map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#map svg { pointer-events: none; }
+#map canvas { cursor: crosshair; touch-action: pan-y; }
+#tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--page); font-size: .82rem; padding: 6px 10px; border-radius: 4px; white-space: pre; z-index: 2; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: .84rem; color: var(--dim); }
+.key i { display: inline-block; width: 9px; height: 9px; border-radius: 9px; margin-right: 6px; }
+.key .pale { opacity: .42; }
+aside h2 { font: 600 clamp(1.6rem, 2.6vw, 2.15rem)/1.15 var(--serif); letter-spacing: -.03em; }
+aside .verdict { margin-top: 4px; }
+#size { font: 500 1.9rem/1.3 var(--serif); margin-top: 12px; }
+#size small, .small { font: 400 .86rem/1.55 var(--sans); color: var(--dim); }
+#people { display: block; width: 100%; height: 190px; margin-top: 12px; }
+#curve { display: block; width: 100%; margin-top: 8px; cursor: ew-resize; touch-action: pan-y; }
+section > h2 { font: 600 1.4rem/1.3 var(--serif); letter-spacing: -.02em; }
+section { margin-top: 46px; }
+section > p { color: var(--dim); max-width: 100ch; margin-top: 4px; }
+#stage + div { margin-top: 26px; border-top: 1px solid var(--rule); padding-top: 14px; }
+.headline { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.headline h3 { font: 600 1.06rem/1.4 var(--sans); }
+.link { color: var(--down); font-size: .87rem; font-weight: 600; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+#sway { margin-top: 14px; }
+#sway div { display: grid; grid-template-columns: minmax(90px, 9em) 1fr minmax(4em, auto); gap: 14px; align-items: center; padding: 5px 0; font-size: .93rem; }
+#sway i { height: 13px; background: var(--down); border-radius: 0 4px 4px 0; display: block; }
+#sway b { font-variant-numeric: tabular-nums; }
+#tools { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; margin: 14px 0 6px; font-size: .9rem; }
+#tools .link { margin-left: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; font-weight: 400; padding: 7px 8px; border-bottom: 1px solid var(--rule); }
+th:first-child { text-align: left; padding-left: 0; }
+thead th { font-weight: 600; font-size: .84rem; color: var(--dim); }
+tbody th button { font-weight: 600; }
+tbody th button:hover { color: var(--down); text-decoration: underline; text-underline-offset: 3px; }
+tbody tr:hover { background: var(--tint); }
+.pager { display: flex; gap: 16px; align-items: center; padding: 10px 0; font-size: .88rem; color: var(--dim); }
+.pager span { margin-right: auto; }
+.link:disabled { opacity: .4; cursor: default; text-decoration: none; }
+.claim { padding: 18px 0; border-bottom: 1px solid var(--rule); }
+.claim h3 { font: 500 1.16rem/1.5 var(--serif); max-width: 46em; }
+.claim h3 button { text-align: left; }
+.claim .verdict { margin-top: 3px; }
+#plan dl { display: grid; grid-template-columns: minmax(110px, 13em) 1fr; margin-top: 14px; font-size: .93rem; }
+#plan dt, #plan dd { padding: 10px 0; border-top: 1px solid var(--rule); }
+#plan dt { font-weight: 600; padding-right: 18px; }
+#plan dd p, #plan li { color: var(--dim); }
+#plan ul { padding-left: 1.1em; }
+details { border-top: 1px solid var(--rule); padding: 10px 0; font-size: .92rem; }
+summary { cursor: pointer; font-weight: 600; }
+pre { overflow: auto; max-height: 440px; background: var(--tint); padding: 14px; font: .8rem/1.55 ui-monospace, Consolas, monospace; white-space: pre; overflow-wrap: normal; }
+.foot { justify-content: space-between; margin-top: 40px; border-top: 1.5px solid var(--ink); padding-top: 12px; font-size: .82rem; color: var(--dim); }
+@media (max-width: 760px) {
+  #stage, #tally { grid-template-columns: 1fr 1fr; }
+  #stage > *, #tally p { grid-column: 1 / -1; justify-self: stretch; }
+  #tally { align-items: start; }
+  #tally p { margin-top: 14px; }
+  #map { height: 330px; }
+  #plan dl { grid-template-columns: 1fr; }
+  #plan dd { border: 0; padding-top: 0; }
+  th, td { padding: 7px 4px; font-size: .84rem; }
+  .wide { display: none; }
+}
+@media print { #bar, #tools, .pager, .link { display: none; } section { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><svg id="mark" width="32" height="32" viewBox="-22 -22 44 44" aria-hidden="true"></svg>BioDrop</div>
+  <span id="stamp"></span>
+</header>
+<h1 id="question"></h1>
+<p id="answer"></p><span class="verdict" id="answerVerdict"></span><p id="answerLimit"></p>
+<div id="strip" hidden><h3 id="stripTitle"></h3><svg id="squares" role="img"></svg><p class="small" id="stripText"></p></div>
+
+<div id="tally"><div><strong id="any"></strong><span id="anyText"></span></div><div><strong id="all"></strong><span id="allText"></span></div><p id="spread"></p></div>
+
+<div id="bar">
+  <div><button id="play"></button><span id="now" aria-live="polite"></span></div>
+  <div><select id="layer" hidden></select><div class="find"><input id="search" type="search" autocomplete="off"><div id="hits" hidden></div></div></div>
+</div>
+<div id="stage">
+  <div><div class="key" id="key"></div><div id="map"><canvas></canvas><svg></svg><div id="tip" hidden></div></div></div>
+  <aside><h2 id="gene"></h2><span class="verdict" id="geneVerdict"></span><div id="size"></div><div class="small" id="detail"></div><svg id="people" role="img"></svg><p class="small" id="peopleText"></p></aside>
+</div>
+<div><div class="headline"><h3 id="curveTitle"></h3><span><button class="link" id="saveCurve"></button> &nbsp; <button class="link" id="saveMap"></button></span></div>
+<svg id="curve" tabindex="0" role="slider"></svg></div>
+
+<section><h2 id="swayTitle"></h2><p id="swayText"></p><div id="sway"></div></section>
+<section><h2 id="listTitle"></h2>
+  <div id="tools"><select id="filter"></select><select id="versus" hidden></select><button class="link" id="export"></button></div>
+  <table><thead><tr id="cols"></tr></thead><tbody id="list"></tbody></table>
+  <div class="pager"><span id="count"></span><button class="link" id="prev"></button><button class="link" id="next"></button></div></section>
+<section id="more"><h2 id="moreTitle"></h2><div id="claims"></div></section>
+<section id="plan"><h2 id="planTitle"></h2><p id="planText"></p><dl id="choices"></dl><div id="code"></div></section>
+<div class="foot"><span id="made"></span><span id="seal"></span></div>
+</main>
+<script type="application/json" id="meta">@@meta@@</script>
+<script type="text/plain" id="data">@@data@@</script>
+<script>
+"use strict";
+const WORDS = {
+  en: {
+    current: "Challenged by a second agent, no objection", objected: "A second agent objects", gaps: ". Gaps it named: {n}", stale: "Changed since the second agent looked", none: "No second agent has challenged this yet",
+    up: "Significant rise", down: "Significant fall", flat: "No meaningful change", holds: "{way} in all {total} analyses", tested: "{way} in all {tested} analyses that could test it. {gap} could not.",
+    depends: "{way} in {held} of {total} analyses", swing: ". Weakest under {0} = {1}, {2} of {3}.",
+    unit: "{way} in {held} of {total} analyses, but reverses without {turned}", fails: "{way} in none of the {total} analyses", quiet: "No change passes in any of the {total} analyses",
+    kinds: ". Only {kinds} of them gave different numbers.", objection: "Objection from the second agent: ", missing: "Missing: ", asked: "Asked before the analysis.", found: "Found in the data. Confirm it in new samples.",
+    main: "Main comparison", apart: ", counted in each layer", any: "pass in at least one analysis", all: "pass in all {n}", spread: "The same samples give anywhere from {lo} to {hi} hits at adjusted P < 0.05, depending on choices a careful reviewer would accept.",
+    play: "▶  Run all {n}", pause: "❚❚  Pause", hits: "{n} pass here", without: "without {0}", search: "Find a gene",
+    solid: "Passes in every analysis", pale: "Passes in this one, not in all", grey: "Does not pass",
+    x: "Change, {0} / {1}", q: "Adjusted P", here: "in this analysis", range: "{lo} to {hi} across analyses", ci: "95% interval {lo} to {hi}", adj: "adjusted P {q}",
+    untested: "Not tested in this analysis", drop: "Leaving out any one {u}: {lo} to {hi}", nodrop: "",
+    pairs: "Each line is one {u}.", dots: "Each dot is one {u}.", nopeople: "No {u} values were exported for this one.",
+    strip: "{g} everywhere it was tested", stripText: "One square per analysis, filled when the change passes and blank when it could not be tested. Pick a row to explore it.",
+    curve: "{g} under every analysis. Drag to compare.", passing: "Hits", saveCurve: "Save curve SVG", saveMap: "Save volcano SVG",
+    sway: "What moves the list", swayText: "How many calls change, on average, when one choice changes and everything else stays put.",
+    list: "Every result", everywhere: "Passes in all", somewhere: "Passes in some", both: "Passes in both directions", flips: "Differs from another analysis", every: "Everything tested",
+    cols: ["", "Analyses passed", "Change here", "Adjusted P here", "Range"], export: "Export TSV", prev: "← Previous", next: "Next →", of: "{a} to {b} of {n}", zero: "Nothing matches.",
+    more: "What else can be said", plan: "The plan", planText: "Frozen {t}, before any fit was saved here. {late} {edited}", late: "{n} analyses were added later.", edited: "Edited after the freeze: {0}.",
+    planLate: "Frozen {t}, after some results already existed. {late} {edited}", data: "Data", leftout: "Left out", skipped: "Not run together", failed: "Could not run", facts: "Sourced facts", limits: "What this cannot show",
+    limitsText: "All analyses share the same samples. Agreement between them does not rule out confounding, and it is not replication.", review: "Second agent", code: "Code", made: "BioDrop · {0}", seal: "Evidence {0}", computed: "Computed from the fitted tables",
+  },
+  zh: {
+    current: "另一个 agent 质疑过，没有异议", objected: "另一个 agent 提出异议", gaps: "，另指出 {n} 处缺口", stale: "质疑之后内容又有改动", none: "尚未经过另一个 agent 质疑",
+    up: "显著上升", down: "显著下降", flat: "没有实质变化", holds: "{total} 种分析全部{way}", tested: "能检验它的 {tested} 种分析全部{way}，另有 {gap} 种无法检验。",
+    depends: "{total} 种分析中有 {held} 种{way}", swing: "。{0} = {1} 时最弱，{3} 种里有 {2} 种。",
+    unit: "{total} 种分析中有 {held} 种{way}，但去掉 {turned} 后方向反转", fails: "{total} 种分析无一{way}", quiet: "{total} 种分析中都没有显著变化",
+    kinds: "。其中只有 {kinds} 种给出了不同的数值。", objection: "另一个 agent 的异议：", missing: "缺少：", asked: "分析之前就提出的问题。", found: "从数据里发现的，需要新样本来确认。",
+    main: "主要比较", apart: "，各层分别计数", any: "至少在一种分析里显著", all: "在全部 {n} 种分析里显著", spread: "同一批样本，换一组同样合理的选择，显著结果（校正 P < 0.05）就在 {lo} 到 {hi} 个之间变动。",
+    play: "▶  跑完 {n} 种", pause: "❚❚  暂停", hits: "这里有 {n} 个显著", without: "去掉 {0}", search: "查找基因",
+    solid: "每种分析都显著", pale: "只在部分分析里显著", grey: "不显著",
+    x: "变化，{0} / {1}", q: "校正 P 值", here: "本分析中", range: "各分析之间 {lo} 到 {hi}", ci: "95% 区间 {lo} 到 {hi}", adj: "校正 P {q}",
+    untested: "本分析没有检验它", drop: "逐一去掉一位{u}：{lo} 到 {hi}", nodrop: "",
+    pairs: "每条线是一位{u}。", dots: "每个点是一位{u}。", nopeople: "没有导出它在各{u}中的数值。",
+    strip: "{g} 在每个检验过的分组中", stripText: "一格是一种分析。变化显著就涂色，无法检验就留空。点一行可以深入查看。",
+    curve: "{g} 在每种分析下的结果，拖动比较。", passing: "显著数", saveCurve: "保存曲线 SVG", saveMap: "保存火山图 SVG",
+    sway: "哪个选择最影响名单", swayText: "只换一个选择、其余不变时，平均有多少个判定发生改变。",
+    list: "全部结果", everywhere: "全部分析都显著", somewhere: "部分分析显著", both: "两个方向都出现过", flips: "与另一种分析不同", every: "全部受检",
+    cols: ["", "显著的分析数", "本分析变化", "本分析校正 P", "范围"], export: "导出 TSV", prev: "← 上一页", next: "下一页 →", of: "第 {a} 到 {b} 个，共 {n} 个", zero: "没有匹配结果。",
+    more: "还能说什么", plan: "分析计划", planText: "冻结于 {t}，当时这里还没有保存任何结果。{late}{edited}", late: "之后又追加了 {n} 种分析。", edited: "冻结之后改动过：{0}。",
+    planLate: "冻结于 {t}，当时已有部分结果。{late}{edited}", data: "数据", leftout: "未采用", skipped: "不能同时使用", failed: "未能运行", facts: "事实来源", limits: "它证明不了什么",
+    limitsText: "所有分析用的是同一批样本。彼此一致不能排除混杂因素，也不等于独立重复。", review: "另一个 agent", code: "代码", made: "BioDrop · {0}", seal: "证据 {0}", computed: "由结果表算出",
+  },
+};
+const M = JSON.parse(document.getElementById("meta").textContent), P = M.plan, W = WORDS[P.lang] || WORDS.en;
+const $ = (id) => document.getElementById(id);
+const T = (key, values = {}) => W[key].replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
+const N = (x) => x.toLocaleString("en-US");
+const hue = (name) => getComputedStyle(document.documentElement).getPropertyValue("--" + name).trim();
+const add = (parent, tag, text, cls) => {
+  const node = parent.appendChild(document.createElement(tag));
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+};
+const draw = (parent, tag, attrs, text) => {
+  const node = parent.appendChild(document.createElementNS("http://www.w3.org/2000/svg", tag));
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const inflate = async (text) => {
+  const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
+};
+const [REF, TARGET] = P.contrast, UNIT = P.unit.name, LOG = /log2/i.test(P.scale || "log2 fold change");
+const sig = (x) => (x >= 100 ? N(Math.round(x)) : x >= 10 ? x.toFixed(1) : x >= 0.1 ? x.toFixed(2) : x.toPrecision(2));
+const size = (x) => (LOG ? sig(2 ** x) + "×" : (x < 0 ? "−" : "+") + sig(Math.abs(x)));
+const pText = (code) => { const q = 10 ** (-code / 200); return code >= 32000 ? "< 1e-160" : code > M.cut && q >= 0.0495 ? "< 0.05" : q < 0.001 ? q.toExponential(1) : q.toFixed(3); };
+for (let i = 0; i < 21; i++) {
+  const t = (i * 2 * Math.PI) / 21, a = 7 + 2 * Math.cos(t * 3), c = i < 6 ? "var(--up)" : "var(--ink)";
+  draw($("mark"), "line", { x1: a * Math.cos(t), y1: a * Math.sin(t), x2: 18 * Math.cos(t), y2: 18 * Math.sin(t), stroke: c, "stroke-width": 1.7 });
+  draw($("mark"), "circle", { cx: 19 * Math.cos(t), cy: 19 * Math.sin(t), r: 1.4, fill: c });
+}
+
+(async () => {
+  const names = JSON.parse(new TextDecoder().decode(await inflate(M.names))), bytes = new Uint8Array(await inflate($("data").textContent));
+  const F = names.length, runs = M.runs, full = runs.map((_, i) => i).filter((i) => !runs[i].omit), drops = runs.map((_, i) => i).filter((i) => runs[i].omit);
+  // Each analysis is stored as its difference from an earlier one: effect, effect - low, asymmetry, strength.
+  const code16 = new Uint16Array(runs.length * F * 4), D = new Int16Array(code16.length);
+  M.parents.forEach((parent, r) => {
+    const at = r * F * 4;
+    for (let i = 0; i < F * 4; i++) code16[at + i] = (bytes[2 * at + i] | (bytes[2 * at + F * 4 + i] << 8)) ^ (parent < 0 ? 0 : code16[parent * F * 4 + i]);
+    for (let f = 0; f < F; f++) {
+      const effect = code16[at + f], below = code16[at + F + f];
+      D.set([effect, effect - below, effect + below + code16[at + 2 * F + f], code16[at + 3 * F + f]], at + 4 * f);
+    }
+  });
+  const raw = (r, f, k) => D[(r * F + f) * 4 + k], seen = (r, f) => raw(r, f, 0) !== -32768;
+  const eff = (r, f) => raw(r, f, 0) / M.scale, code = (r, f) => raw(r, f, 3);
+  const vote = (r, f) => (!seen(r, f) ? null : code(r, f) <= M.cut ? 0 : Math.sign(raw(r, f, 0)));
+  const up = new Uint16Array(F), down = new Uint16Array(F), tested = new Uint16Array(F), hits = runs.map(() => 0);
+  runs.forEach((run, r) => {
+    for (let f = 0; f < F; f++) {
+      const v = vote(r, f);
+      if (v) hits[r]++;
+      if (run.omit || v === null) continue;
+      tested[f]++;
+      if (v > 0) up[f]++; else if (v < 0) down[f]++;
+    }
+  });
+  const held = (f) => Math.max(up[f], down[f]), solid = (f) => held(f) === full.length;
+  const title = (r) => (runs[r].omit ? T("without", [runs[r].omit]) : Object.values(runs[r].choices).join(" · "));
+  document.body.classList.toggle("few", F < 50); // A volcano of a handful of features shows nothing.
+  let run = 0, gene = M.claims[0].at, layer = names[gene][0], order = [], page = 0, timer = null;
+
+  // ---------------------------------------------------------------- words
+  const phrase = (node, parts) => { for (const part of parts) typeof part === "string" ? node.append(part) : (add(node, "b", part.v).title = T("computed")); };
+  const verdict = (c) => { const said = T(c.verdict, { ...c, way: T(c.expect), gap: c.total - c.tested, turned: (c.turned || []).join(", ") }) + (c.swing ? T("swing", c.swing) : ""); return c.kinds ? said.replace(/[.。]$/, "") + T("kinds", c) : said; };
+  const objection = (c) => { const o = (M.skeptic.claims || [])[M.claims.indexOf(c)]; return o && o.stands === false ? T("objection") + o.reason : ""; };
+  const lead = M.claims[0];
+  $("question").textContent = P.question;
+  phrase($("answer"), lead.say);
+  phrase($("answerLimit"), lead.limit);
+  $("answerVerdict").textContent = verdict(lead);
+  $("answerVerdict").classList.add(lead.verdict);
+  if (objection(lead)) add($("answerLimit"), "span", objection(lead), "verdict fails");
+  const gaps = (M.skeptic.missing || []).length;
+  $("stamp").textContent = T(M.review) + (gaps ? T("gaps", { n: gaps }) : "");
+  $("stamp").classList.add(M.review);
+  $("any").textContent = N(M.tally.any);
+  $("all").textContent = N(M.tally.all);
+  $("anyText").textContent = T("any") + (new Set(names.map((n) => n[0])).size > 1 ? T("apart") : "");
+  $("allText").textContent = T("all", { n: full.length });
+  const counts = full.filter((r) => hits[r] || !(runs[r].id in (P.failed || {}))).map((r) => hits[r]);
+  if (Math.min(...counts) < Math.max(...counts)) $("spread").textContent = T("spread", { lo: N(Math.min(...counts)), hi: N(Math.max(...counts)) });
+  $("search").placeholder = $("search").ariaLabel = T("search");
+  for (const [id, key] of [["saveCurve", "saveCurve"], ["saveMap", "saveMap"], ["swayTitle", "sway"], ["swayText", "swayText"], ["listTitle", "list"], ["export", "export"], ["prev", "prev"], ["next", "next"], ["moreTitle", "more"], ["planTitle", "plan"]]) $(id).textContent = T(key);
+  for (const [color, key, cls] of [["linear-gradient(90deg,var(--down) 50%,var(--up) 50%)", "solid", ""], ["linear-gradient(90deg,var(--down) 50%,var(--up) 50%)", "pale", "pale"], ["var(--quiet)", "grey", ""]]) {
+    const item = add($("key"), "span"), dot = add(item, "i", "", cls);
+    dot.style.background = color;
+    item.append(T(key));
+  }
+  const most = Math.max(1, ...Object.values(M.sway).filter(Boolean));
+  for (const [axis, n] of Object.entries(M.sway).sort((a, b) => b[1] - a[1])) {
+    if (n === null) continue;
+    const row = add($("sway"), "div");
+    add(row, "span", axis);
+    add(row, "i").style.width = (100 * n) / most + "%";
+    add(row, "b", N(n));
+  }
+  $("more").hidden = M.claims.length < 2;
+  for (const c of M.claims.slice(1)) {
+    const box = add($("claims"), "div", undefined, "claim"), b = add(add(box, "h3"), "button");
+    phrase(b, c.say);
+    b.onclick = () => { pick(c.at); $("bar").scrollIntoView({ behavior: "smooth" }); };
+    add(box, "span", verdict(c), "verdict " + c.verdict);
+    const note = add(box, "p", c.asked ? T("asked") + " " : T("found") + " ", "small");
+    phrase(note, c.limit);
+    if (objection(c)) add(box, "span", objection(c), "verdict fails");
+  }
+  const later = runs.filter((r) => r.added).length;
+  $("planText").textContent = T(M.late ? "planLate" : "planText", { t: M.frozen, late: later ? T("late", { n: later }) : "", edited: M.edited.length ? T("edited", [M.edited.join(", ")]) : "" });
+  const entry = (name, head, items) => {
+    if (!head && !items.length) return;
+    add($("choices"), "dt", name);
+    const dd = add($("choices"), "dd", head);
+    if (items.length === 1) add(dd, "p", items[0]);
+    else if (items.length) { const ul = add(dd, "ul"); items.forEach((x) => add(ul, "li", x)); }
+  };
+  entry(T("data"), P.data || "", []);
+  for (const [axis, a] of Object.entries(P.choices)) entry(axis, a.options.join(" / "), [a.why]);
+  entry(T("skipped"), "", (P.skip || []).map((s) => Object.values(s.when).join(" + ") + ". " + s.why));
+  entry(T("leftout"), "", P.left_out || []);
+  entry(T("failed"), "", Object.entries(P.failed || {}).map(([id, why]) => title(M.ids.indexOf(id)) + ". " + why));
+  entry(T("facts"), "", Object.entries(P.facts || {}).map(([k, v]) => k + ". " + v));
+  entry(T("review"), M.skeptic.note || "", [...(M.skeptic.claims || []).map((c) => c.reason), ...(M.skeptic.missing || []).map((x) => T("missing") + x)]);
+  entry(T("limits"), T("limitsText"), []);
+  for (const [name, text] of Object.entries(M.code)) { const d = add($("code"), "details"); add(d, "summary", name); add(d, "pre", text); }
+  $("made").textContent = T("made", [M.made]);
+  $("seal").textContent = T("seal", [M.evidence]);
+
+  // ---------------------------------------------------------------- volcano
+  const canvas = document.querySelector("canvas"), over = document.querySelector("#map svg"), X = new Float32Array(F), Y = new Float32Array(F);
+  const lift = (c) => Math.log1p(c / 200);
+  let shown = [], passes = [], frame, box = {}, anchors = [], xTop = 1, yTop = 1;
+  function scope() {
+    shown = [];
+    for (let f = 0; f < F; f++) if (names[f][0] === layer) shown.push(f);
+    const wide = [], tall = [];
+    for (const f of shown) for (const r of full) if (vote(r, f)) { wide.push(Math.abs(eff(r, f))); tall.push(lift(code(r, f))); }
+    passes = runs.map((_, r) => shown.reduce((n, f) => n + !!vote(r, f), 0));
+    if (!wide.length) for (const f of shown) if (seen(0, f)) wide.push(Math.abs(eff(0, f)));
+    wide.sort((a, b) => a - b);
+    xTop = Math.max(1e-6, 1.06 * (wide[Math.floor(wide.length * 0.998)] || 1), ...M.claims.filter((c) => names[c.at][0] === layer).map((c) => 1.1 * Math.abs(eff(0, c.at))));
+    yTop = 1.04 * tall.reduce((a, b) => Math.max(a, b), 1.4);
+    const firm = shown.filter((f) => solid(f) && Math.abs(eff(0, f)) < xTop);
+    anchors = [1, -1].flatMap((s) => firm.filter((f) => Math.sign(eff(0, f)) === s).sort((a, b) => code(0, b) * Math.abs(eff(0, b)) - code(0, a) * Math.abs(eff(0, a))).slice(0, 4));
+  }
+  const px = (r, f) => box.l + ((Math.max(-xTop, Math.min(xTop, eff(r, f))) + xTop) / (2 * xTop)) * (box.w - box.l - 8);
+  const py = (r, f) => box.b - (lift(code(r, f)) / yTop) * (box.b - 12);
+  function scene(move) {
+    box = { w: canvas.clientWidth, h: canvas.clientHeight, l: 46 };
+    box.b = box.h - 42;
+    if (!box.w) return;
+    const from = Float32Array.from(X), rise = Float32Array.from(Y), start = performance.now();
+    cancelAnimationFrame(frame);
+    const calm = !move || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const step = (now) => {
+      const t = calm ? 1 : Math.min(1, (now - start) / 320), k = 1 - (1 - t) ** 3;
+      for (const f of shown) {
+        if (!seen(run, f)) { X[f] = NaN; continue; }
+        const x = px(run, f), y = py(run, f);
+        X[f] = Number.isNaN(from[f]) || !from[f] ? x : from[f] + (x - from[f]) * k;
+        Y[f] = Number.isNaN(from[f]) || !from[f] ? y : rise[f] + (y - rise[f]) * k;
+      }
+      paint();
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    step(calm ? start + 1e4 : start);
+  }
+  function paint() {
+    const dpr = Math.min(3, devicePixelRatio || 1), ctx = canvas.getContext("2d");
+    canvas.width = box.w * dpr; canvas.height = box.h * dpr;
+    ctx.scale(dpr, dpr);
+    const color = { grey: hue("quiet"), up: hue("up"), down: hue("down") };
+    for (const pass of ["grey", "pale", "firm"]) {
+      ctx.globalAlpha = pass === "grey" ? (shown.length > 3000 ? 0.32 : 0.6) : pass === "pale" ? 0.4 : 0.9;
+      const s = pass === "grey" ? 1.7 : pass === "pale" ? 2.4 : 3.6;
+      for (const f of shown) {
+        if (Number.isNaN(X[f])) continue;
+        const v = vote(run, f);
+        if ((v ? (solid(f) ? "firm" : "pale") : "grey") !== pass) continue;
+        ctx.fillStyle = v > 0 ? color.up : v < 0 ? color.down : color.grey;
+        if (pass === "firm") { ctx.beginPath(); ctx.arc(X[f], Y[f], s / 2, 0, 7); ctx.fill(); } else ctx.fillRect(X[f] - s / 2, Y[f] - s / 2, s, s);
+      }
+    }
+    over.replaceChildren();
+    furniture(over);
+  }
+  function furniture(svg) {
+    const ink = hue("ink"), dim = hue("dim"), rule = hue("rule"), pageColor = hue("page"), text = { "font-size": 12, "font-family": "Segoe UI, Arial, sans-serif", fill: dim };
+    const at = (v) => box.l + ((v + xTop) / (2 * xTop)) * (box.w - box.l - 8);
+    draw(svg, "line", { x1: at(0), x2: at(0), y1: 12, y2: box.b, stroke: rule });
+    const gap = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find((g) => xTop / g <= (box.w > 520 ? 4.5 : 2.5)) || xTop;
+    for (let v = -Math.floor(xTop / gap) * gap; v <= xTop; v += gap) draw(svg, "text", { ...text, x: at(v), y: box.b + 17, "text-anchor": "middle" }, LOG ? sig(2 ** v) + "×" : sig(Math.abs(v)));
+    draw(svg, "text", { ...text, x: (box.l + box.w) / 2, y: box.h - 5, "text-anchor": "middle" }, T("x", [TARGET, REF]));
+    let last = 1e9;
+    for (const e of [0, 1.30103, 3, 6, 12, 24, 48, 96, 160]) {
+      const y = box.b - (Math.log1p(e) / yTop) * (box.b - 12);
+      if (y < 8 || last - y < 17) continue;
+      last = y;
+      draw(svg, "text", { ...text, x: box.l - 8, y: y + 4, "text-anchor": "end" }, e === 0 ? "1" : e < 2 ? "0.05" : "1e-" + e);
+      if (e > 1 && e < 2) draw(svg, "line", { x1: box.l, x2: box.w - 8, y1: y, y2: y, stroke: dim, "stroke-dasharray": "3 4" });
+    }
+    const taken = [];
+    for (const f of [gene, ...anchors.filter((a) => a !== gene)]) {
+      if (names[f][0] !== layer || Number.isNaN(X[f]) || !X[f]) continue;
+      const mine = f === gene, width = names[f][1].length * 7.4 + 8, right = X[f] + width + 14 < box.w && (eff(0, f) > 0 || X[f] - width < box.l);
+      const x = X[f] + (right ? 9 : -9), y = Y[f] - 7, lo = right ? x : x - width, spot = { lo, hi: lo + width, y };
+      if (!mine && taken.some((t) => spot.lo < t.hi && spot.hi > t.lo && Math.abs(t.y - y) < 16)) continue;
+      taken.push(spot);
+      if (mine) draw(svg, "circle", { cx: X[f], cy: Y[f], r: 7, fill: "none", stroke: ink, "stroke-width": 1.8 });
+      draw(svg, "text", { x, y, "text-anchor": right ? "start" : "end", "font-size": mine ? 14 : 12, "font-weight": mine ? 700 : 600, "font-family": "Segoe UI, Arial, sans-serif", fill: ink, stroke: pageColor, "stroke-width": 3.5, "paint-order": "stroke", "stroke-linejoin": "round" }, names[f][1]);
+    }
+  }
+  const near = (e) => {
+    const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+    let best = -1, far = e.pointerType === "touch" ? 500 : 120;
+    for (const f of shown) { const d = (X[f] - x) ** 2 + (Y[f] - y) ** 2; if (d < far) { far = d; best = f; } }
+    return best;
+  };
+  canvas.onpointermove = (e) => {
+    const f = near(e), tip = $("tip");
+    tip.hidden = f < 0;
+    if (f < 0) return;
+    tip.textContent = `${names[f][1]}  ${size(eff(run, f))}\n${held(f)} / ${full.length}`;
+    tip.style.left = Math.min(box.w - tip.offsetWidth, X[f] + 12) + "px";
+    tip.style.top = Math.max(0, Y[f] - tip.offsetHeight - 10) + "px";
+  };
+  canvas.onpointerleave = () => ($("tip").hidden = true);
+  canvas.onclick = (e) => { const f = near(e); if (f >= 0) pick(f); };
+
+  // ---------------------------------------------------------------- one gene, every analysis
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = "700 13px Segoe UI, Arial, sans-serif";
+  const cut = (word, most) => { while (word.length > 2 && pen.measureText(word).width > most) word = word.slice(0, -2) + "…"; return word; };
+  let columns = [];
+  function curve() {
+    const svg = $("curve"), w = svg.clientWidth;
+    if (!w) return;
+    const ink = hue("ink"), dim = hue("dim"), rule = hue("rule"), text = { "font-size": 12, "font-family": "Segoe UI, Arial, sans-serif", fill: dim };
+    const axes = Object.entries(P.choices).filter(([, a]) => a.options.length > 1), lines = axes.reduce((n, [, a]) => n + a.options.length, 0);
+    const wide = (words) => Math.max(...words.map((x) => pen.measureText(x).width));
+    const room = wide(axes.map(([axis]) => axis)) + 34, L = Math.min(Math.max(150, room + wide(axes.flatMap(([, a]) => a.options))), w * 0.36), gapX = drops.length ? 20 : 0, step = (w - L - gapX - 4) / (full.length + drops.length), top = 14, base = 184;
+    const high = base + 26 + lines * 17 + axes.length * 7 + 46;
+    svg.replaceChildren();
+    svg.setAttribute("viewBox", `0 0 ${w} ${high}`);
+    svg.style.height = high + "px";
+    const value = (r) => (seen(r, gene) ? eff(r, gene) : 1e9);
+    order = [...full].sort((a, b) => value(a) - value(b));
+    columns = [...order, ...drops].map((r, i) => ({ r, x: L + step * (i + 0.5) + (i >= full.length ? gapX : 0) }));
+    const ends = columns.filter((c) => seen(c.r, gene)).flatMap(({ r }) => [eff(r, gene), ...(raw(r, gene, 1) === -32768 ? [] : [raw(r, gene, 1) / M.scale, raw(r, gene, 2) / M.scale])]);
+    const mid = Math.max(...ends.map(Math.abs)), lo = Math.max(Math.min(0, ...ends), -4 * mid), hi = Math.max(0, ...ends), pad = (hi - lo) * 0.06 || 1;
+    const y = (v) => base - ((v - lo + pad) / (hi - lo + 2 * pad)) * (base - top);
+    const here = columns.find((c) => c.r === run);
+    if (here) draw(svg, "rect", { x: here.x - Math.max(step, 5) / 2, y: 4, width: Math.max(step, 5), height: high - 8, fill: hue("tint"), rx: 3 });
+    const grid = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find((g) => (hi - lo) / g <= 5) || (hi - lo) / 4;
+    for (let v = Math.ceil((lo - pad) / grid) * grid; v <= hi + pad; v += grid) {
+      const zero = Math.abs(v) < grid / 1e3;
+      draw(svg, "line", { x1: L, x2: w - 4, y1: y(v), y2: y(v), stroke: zero ? dim : rule, "stroke-width": zero ? 1 : 0.7 });
+      draw(svg, "text", { ...text, x: L - 10, y: y(v) + 4, "text-anchor": "end" }, LOG ? sig(2 ** v) + "×" : sig(v));
+    }
+    const dot = Math.max(2, Math.min(5.5, step * 0.3)), lift0 = [];
+    for (const { r, x } of columns) {
+      if (!seen(r, gene)) { draw(svg, "text", { ...text, x, y: y(0) - 5, "text-anchor": "middle" }, "×"); continue; }
+      const v = vote(r, gene), e = eff(r, gene), c = e > 0 ? hue("up") : hue("down"), judged = v || runs[r].omit;
+      if (raw(r, gene, 1) !== -32768) draw(svg, "line", { x1: x, x2: x, y1: y(Math.max(lo, raw(r, gene, 1) / M.scale)), y2: y(raw(r, gene, 2) / M.scale), stroke: c, "stroke-width": Math.min(2, step * 0.2), opacity: 0.5 });
+      lift0.push(draw(svg, "circle", { cx: x, cy: y(e), r: dot, fill: judged ? c : hue("page"), stroke: c, "stroke-width": 1.6 }));
+    }
+    let k = base + 26;
+    for (const [axis, a] of axes) {
+      a.options.forEach((option, i) => {
+        draw(svg, "text", { ...text, x: L - 10, y: k + 4, "text-anchor": "end", fill: columns.length && here && !runs[here.r].omit && runs[run].choices[axis] === option ? ink : dim, "font-weight": here && !runs[here.r].omit && runs[run].choices[axis] === option ? 700 : 400 }, cut(option, L > 150 && L >= w * 0.36 ? L - room : L - 12));
+        if (!i && L > 150) draw(svg, "text", { ...text, x: 0, y: k + 4, fill: ink, "font-weight": 600 }, cut(axis, room));
+        for (const { r, x } of columns) if (!runs[r].omit) draw(svg, "circle", { cx: x, cy: k, r: Math.min(3.6, step * 0.24), fill: runs[r].choices[axis] === option ? ink : rule });
+        k += 17;
+      });
+      k += 7;
+    }
+    const tallest = Math.max(...passes);
+    draw(svg, "text", { ...text, x: L - 10, y: k + 24, "text-anchor": "end", fill: ink, "font-weight": 600 }, T("passing"));
+    for (const { r, x } of columns) { const t = (passes[r] / (tallest || 1)) * 32; draw(svg, "rect", { x: x - Math.max(1, step * 0.3), width: Math.max(2, step * 0.6), y: k + 28 - t, height: t, fill: r === run ? ink : hue("quiet"), rx: 1 }); }
+    if (drops.length) for (const { r, x } of columns.slice(full.length)) {
+      const t = draw(svg, "text", { ...text, x: 0, y: 0, transform: `translate(${x + 4} ${k - 8}) rotate(-90)` }, T("without", [runs[r].omit]));
+      if (step < 11 && r !== run) t.remove();
+    }
+    svg.setAttribute("aria-valuemin", 1); svg.setAttribute("aria-valuemax", columns.length);
+    svg.setAttribute("aria-valuenow", columns.findIndex((c) => c.r === run) + 1); svg.setAttribute("aria-valuetext", title(run));
+    svg.setAttribute("aria-label", T("curve", { g: names[gene][1] }));
+  }
+  // ---------------------------------------------------------------- the asked feature in every layer
+  function strip() {
+    const word = names[lead.at][1], svg = $("squares"), rows = [];
+    names.forEach((n, f) => { if (n[1] === word && tested[f]) rows.push(f); });
+    $("strip").hidden = rows.length < 2;
+    const w = svg.clientWidth;
+    if (!w) return;
+    rows.sort((a, b) => held(b) - held(a) || eff(0, b) - eff(0, a));
+    const rate = (f, axis, o) => { const r = full.filter((r) => runs[r].choices[axis] === o && seen(r, f)); return r.filter((r) => vote(r, f)).length / (r.length || 1); };
+    const pull = ([axis, a]) => rows.reduce((n, f) => { const all = a.options.map((o) => rate(f, axis, o)); return n + Math.max(...all) - Math.min(...all); }, 0);
+    const axes = Object.entries(P.choices).map((a) => [a, pull(a)]).sort((a, b) => b[1] - a[1]).map((a) => a[0]), [first, { options }] = axes[0];
+    const place = (r) => axes.map(([axis, a]) => a.options.indexOf(runs[r].choices[axis]));
+    const cols = [...full].sort((a, b) => { const p = place(a), q = place(b), k = p.findIndex((x, i) => x !== q[i]); return k < 0 ? 0 : p[k] - q[k]; });
+    const text = { "font-size": 13, "font-family": "Segoe UI, Arial, sans-serif", fill: hue("ink") }, L = Math.min(170, w * 0.36), R = 62, gap = 10, tall = 27, top = 24;
+    const step = (w - L - R - gap * (options.length - 1)) / cols.length, x = cols.map((r, i) => L + i * step + gap * options.indexOf(runs[r].choices[first]));
+    svg.replaceChildren();
+    svg.setAttribute("viewBox", `0 0 ${w} ${top + rows.length * tall}`);
+    svg.style.height = top + rows.length * tall + "px";
+    draw(svg, "text", { ...text, x: 0, y: 13, "font-weight": 600 }, first);
+    options.forEach((o, k) => { const i = cols.findIndex((r) => runs[r].choices[first] === o); if (i >= 0) draw(svg, "text", { ...text, x: x[i], y: 13, fill: hue("dim") }, cut(o, step * cols.filter((r) => runs[r].choices[first] === o).length)); });
+    rows.forEach((f, k) => {
+      const y = top + k * tall, row = draw(svg, "a", { tabindex: 0, role: "button" });
+      draw(row, "rect", { x: 0, y, width: w, height: tall, fill: "transparent" });
+      draw(row, "text", { ...text, x: 0, y: y + 16 }, cut(names[f][0] || T("main"), L - 6));
+      draw(row, "text", { ...text, x: w, y: y + 16, "text-anchor": "end", fill: hue(solid(f) ? "good" : held(f) ? "warn" : "dim"), "font-weight": 600 }, `${held(f)} / ${full.length}`);
+      cols.forEach((r, i) => { if (seen(r, f)) draw(row, "rect", { x: x[i], y: y + 2, width: Math.max(1, step - 1.5), height: tall - 7, rx: Math.min(2, step / 5), fill: hue({ 1: "up", "-1": "down", 0: "rule" }[vote(r, f)]) }); });
+      const open = () => { pick(f); $("bar").scrollIntoView({ behavior: "smooth" }); };
+      row.onclick = open;
+      row.onkeydown = (e) => { if (e.key === "Enter") open(); };
+    });
+    $("stripTitle").textContent = T("strip", { g: word });
+    $("stripText").textContent = T("stripText");
+  }
+  const scrub = (e) => {
+    if (e.pointerType === "touch" && e.type === "pointermove" && !e.buttons) return;
+    const x = e.clientX - $("curve").getBoundingClientRect().left;
+    const best = columns.reduce((a, c) => (Math.abs(c.x - x) < Math.abs(a.x - x) ? c : a), columns[0]);
+    if (best && Math.abs(best.x - x) < 30 && best.r !== run) { halt(); go(best.r); }
+  };
+  $("curve").onpointermove = $("curve").onpointerdown = scrub;
+  $("curve").onkeydown = (e) => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault(); halt();
+    go(columns[(columns.findIndex((c) => c.r === run) + d + columns.length) % columns.length].r);
+  };
+  function people() {
+    const svg = $("people"), points = M.units[gene], w = svg.clientWidth, h = 190;
+    svg.replaceChildren();
+    svg.style.display = points ? "" : "none";
+    if (!points) { $("peopleText").textContent = T("nopeople", { u: UNIT }); return; }
+    const by = new Map();
+    for (const [u, g, v] of points) { if (!by.has(u)) by.set(u, [[], []]); by.get(u)[g].push(v); }
+    const values = points.map((p) => p[2]), lo = Math.min(...values), hi = Math.max(...values), pad = (hi - lo) * 0.12 || 1;
+    const y = (v) => 158 - ((v - lo + pad) / (hi - lo + 2 * pad)) * 148, x = [w * 0.34, w * 0.82], text = { "font-size": 12, "font-family": "Segoe UI, Arial, sans-serif", fill: hue("dim") };
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    for (let i = 0; i < 4; i++) { const v = lo + ((hi - lo) * i) / 3; draw(svg, "line", { x1: 40, x2: w, y1: y(v), y2: y(v), stroke: hue("rule") }); draw(svg, "text", { ...text, x: 33, y: y(v) + 4, "text-anchor": "end" }, v.toFixed(1)); }
+    P.contrast.forEach((g, i) => draw(svg, "text", { ...text, x: x[i], y: 180, "text-anchor": "middle" }, g));
+    const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+    let paired = 0, i = 0;
+    for (const [u, [a, b]] of by) {
+      const out = runs[run].omit === u, two = a.length && b.length, off = two ? 0 : (((i++ * 0.618) % 1) - 0.5) * w * 0.2, g = draw(svg, "g", { opacity: out ? 0.15 : 0.9 });
+      if (two) { paired++; draw(g, "line", { x1: x[0], x2: x[1], y1: y(mean(a)), y2: y(mean(b)), stroke: hue(mean(b) > mean(a) ? "up" : "down"), "stroke-width": 1.8 }); }
+      [a, b].forEach((set, j) => set.forEach((v) => draw(g, "circle", { cx: x[j] + off, cy: y(v), r: 4, fill: hue(j ? "up" : "down"), stroke: hue("page") })));
+      draw(g, "title", {}, u);
+    }
+    $("peopleText").textContent = T(paired ? "pairs" : "dots", { u: UNIT }) + (P.value ? " " + P.value : "");
+    svg.setAttribute("aria-label", `${names[gene][1]}: ` + [...by].map(([u, [a, b]]) => `${u} ${a.map((v) => v.toFixed(2))} ${b.map((v) => v.toFixed(2))}`).join("; "));
+  }
+
+  // ---------------------------------------------------------------- state
+  function panel() {
+    const f = gene, range = (set) => { const e = set.filter((r) => seen(r, f)).map((r) => eff(r, f)); return { lo: size(Math.min(...e)), hi: size(Math.max(...e)), some: e.length }; };
+    const claim = M.claims.find((c) => c.at === f && c.expect !== "flat");
+    const total = full.length, verdictName = !held(f) ? "fails" : held(f) === total ? "holds" : held(f) === tested[f] && tested[f] >= total / 2 ? "tested" : "depends";
+    $("gene").textContent = names[f][1];
+    $("geneVerdict").className = "verdict " + (claim ? claim.verdict : verdictName);
+    $("geneVerdict").textContent = claim ? verdict(claim) : T(verdictName === "fails" ? "quiet" : verdictName, { way: T(up[f] >= down[f] ? "up" : "down"), held: held(f), tested: tested[f], total, gap: total - tested[f] });
+    $("size").textContent = seen(run, f) ? size(eff(run, f)) + " " : "";
+    $("size").style.color = seen(run, f) ? `var(--${eff(run, f) < 0 ? "down" : "up"})` : "";
+    add($("size"), "small", seen(run, f) ? T("here") : T("untested"));
+    const a = range(full), d = range(drops), box = $("detail");
+    box.replaceChildren();
+    if (seen(run, f)) { if (raw(run, f, 1) !== -32768) add(box, "div", T("ci", { lo: size(raw(run, f, 1) / M.scale), hi: size(raw(run, f, 2) / M.scale) })); add(box, "div", T("adj", { q: pText(code(run, f)) })); }
+    if (a.some) add(box, "div", T("range", a));
+    if (d.some) add(box, "div", T("drop", { ...d, u: UNIT }));
+    $("curveTitle").textContent = T("curve", { g: names[f][1] });
+    const now = $("now");
+    now.replaceChildren(title(run) + "  ");
+    add(now, "b", T("hits", { n: N(passes[run]) }));
+  }
+  function go(r) { run = r; panel(); scene(true); curve(); people(); table(); }
+  function pick(f) {
+    gene = f; $("hits").hidden = true; $("search").value = "";
+    const moved = names[f][0] !== layer;
+    if (moved) { layer = names[f][0]; $("layer").value = layer; X.fill(0); scope(); }
+    panel(); scene(false); curve(); people(); if (moved) table();
+  }
+  function halt() { clearInterval(timer); timer = null; $("play").textContent = T("play", { n: full.length }); }
+  $("play").onclick = () => {
+    if (timer) return halt();
+    let i = order.indexOf(run);
+    $("play").textContent = T("pause");
+    const tick = () => { i = (i + 1) % order.length; go(order[i]); };
+    tick();
+    timer = setInterval(tick, 800);
+  };
+  $("search").oninput = () => {
+    const term = $("search").value.trim().toLowerCase(), box = $("hits");
+    box.replaceChildren();
+    box.hidden = !term;
+    if (!term) return;
+    const found = names.map((_, f) => f).filter((f) => names[f][1].toLowerCase().includes(term)).sort((a, b) => names[a][1].length - names[b][1].length).slice(0, 8);
+    for (const f of found) add(box, "button", names[f].filter(Boolean).reverse().join(" · ")).onclick = () => pick(f);
+    if (!found.length) add(box, "span", T("zero"), "small");
+  };
+  $("search").onkeydown = (e) => { if (e.key === "Enter") $("hits").querySelector("button")?.click(); if (e.key === "Escape") $("hits").hidden = true; };
+  document.addEventListener("click", (e) => { if (!e.target.closest(".find")) $("hits").hidden = true; });
+  const layers = [...new Set(names.map((n) => n[0]))];
+  $("layer").hidden = layers.length < 2;
+  for (const l of layers) $("layer").add(new Option(l || T("main"), l));
+  $("layer").value = layer;
+  $("layer").onchange = () => { layer = $("layer").value; gene = M.claims.find((c) => names[c.at][0] === layer)?.at ?? names.findIndex((n) => n[0] === layer); X.fill(0); scope(); pick(gene); table(true); };
+
+  // ---------------------------------------------------------------- list
+  for (const key of ["everywhere", "somewhere", "both", "flips", "every"]) $("filter").add(new Option(T(key), key));
+  runs.forEach((_, r) => $("versus").add(new Option(title(r), r)));
+  $("filter").value = "somewhere";
+  let matches = [];
+  function table(reset = false) {
+    const kind = $("filter").value, other = +$("versus").value;
+    $("versus").hidden = kind !== "flips";
+    if (reset) page = 0;
+    const keep = { everywhere: solid, somewhere: (f) => held(f) && !solid(f), both: (f) => up[f] && down[f], every: () => true, flips: (f) => { const a = vote(run, f), b = vote(other, f); return a !== null && b !== null && a !== b; } }[kind];
+    matches = shown.filter(keep);
+    if (kind === "somewhere") matches.sort((a, b) => code(run, b) - code(run, a));
+    page = Math.min(page, Math.max(0, Math.ceil(matches.length / 12) - 1));
+    const slice = matches.slice(page * 12, page * 12 + 12), body = $("list");
+    body.replaceChildren();
+    for (const f of slice) {
+      const tr = add(body, "tr"), e = full.filter((r) => seen(r, f)).map((r) => eff(r, f));
+      add(add(tr, "th"), "button", names[f][1]).onclick = () => { pick(f); $("bar").scrollIntoView({ behavior: "smooth" }); };
+      add(tr, "td", `${held(f)} / ${full.length}`);
+      add(tr, "td", seen(run, f) ? size(eff(run, f)) : "·");
+      add(tr, "td", seen(run, f) ? pText(code(run, f)) : "·");
+      add(tr, "td", size(Math.min(...e)) + " – " + size(Math.max(...e)), "wide");
+    }
+    $("count").textContent = matches.length ? T("of", { a: N(page * 12 + 1), b: N(page * 12 + slice.length), n: N(matches.length) }) : T("zero");
+    $("prev").disabled = !page;
+    $("next").disabled = (page + 1) * 12 >= matches.length;
+  }
+  W.cols.forEach((c, i) => add($("cols"), "th", c, i === 4 ? "wide" : ""));
+  $("filter").onchange = $("versus").onchange = () => table(true);
+  $("prev").onclick = () => { page--; table(); };
+  $("next").onclick = () => { page++; table(); };
+  const keepText = (s) => (/^[=+\-@]/.test(s) ? "'" + s : s).replace(/[\t\r\n]/g, " ");
+  const saveFile = (name, type, text) => { const a = document.createElement("a"); a.download = name; a.href = URL.createObjectURL(new Blob([text], { type })); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  $("export").onclick = () => {
+    const head = ["layer", "feature", "up", "down", "tested", ...runs.map((r, i) => r.id + " " + title(i))];
+    saveFile("biodrop.tsv", "text/tab-separated-values", [head, ...matches.map((f) => [keepText(names[f][0]), keepText(names[f][1]), up[f], down[f], tested[f], ...runs.map((_, r) => (seen(r, f) ? eff(r, f).toFixed(3) + (vote(r, f) ? "*" : "") : ""))])].map((r) => r.join("\t")).join("\n") + "\n");
+  };
+  const standalone = (svg, w, h, inner = "") => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${hue("page")}"/>${inner}${svg.innerHTML}</svg>`;
+  $("saveCurve").onclick = () => saveFile(`${names[gene][1]}-analyses.svg`, "image/svg+xml", standalone($("curve"), $("curve").clientWidth, $("curve").clientHeight));
+  $("saveMap").onclick = () => {
+    const marks = { grey: [], pale: [], firm: [] };
+    for (const f of shown) { if (Number.isNaN(X[f])) continue; const v = vote(run, f), k = !v ? "grey" : solid(f) ? "firm" : "pale"; marks[k].push(`<circle cx="${X[f].toFixed(1)}" cy="${Y[f].toFixed(1)}" r="${{ grey: 0.8, pale: 1.2, firm: 1.8 }[k]}" fill="${hue(!v ? "quiet" : v > 0 ? "up" : "down")}"/>`); }
+    saveFile("volcano.svg", "image/svg+xml", standalone(over, box.w, box.h, `<g opacity=".35">${marks.grey.join("")}</g><g opacity=".45">${marks.pale.join("")}</g><g>${marks.firm.join("")}</g>`));
+  };
+
+  const all = () => { scene(false); curve(); people(); strip(); };
+  scope(); halt(); panel(); all(); table();
+  let wait;
+  addEventListener("resize", () => { cancelAnimationFrame(wait); wait = requestAnimationFrame(all); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", all);
+  addEventListener("biodrop:go", (e) => go(e.detail));
+  document.body.dataset.ready = "1";
+})();
+</script>
+</body>
+</html>

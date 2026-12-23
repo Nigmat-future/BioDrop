@@ -1,21 +1,15 @@
-# Local data, generated reports and reviewer receipts never belong in source control.
+# Local data and generated reports never belong in source control.
 /*
 !/.gitignore
 !/.claude-plugin/
+!/.github/
+!/LICENSE
 !/README.md
+!/README.zh-CN.md
 !/biodrop/
 !/tests/
 !/pytest.ini
 !/docs/
-!/tools/
 __pycache__/
-.pytest_cache/
-.ruff_cache/
-.venv/
 *.pyc
 .env*
-biodrop-geo/
-biodrop-demo/
-biodrop-runs/
-*.h5ad
-*.zip

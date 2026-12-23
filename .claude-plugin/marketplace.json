@@ -1,7 +1,7 @@
 {
   "name": "biodrop",
   "metadata": {
-    "description": "Donor-aware RNA-seq comparisons and interactive evidence reports for Claude Code."
+    "description": "Omics answers that survive every defensible analysis."
   },
   "owner": {
     "name": "Nigmat-future"
@@ -10,7 +10,7 @@
     {
       "name": "biodrop",
       "source": "./biodrop",
-      "description": "Ask a two-group RNA-seq question. Inspect donor-level evidence, model sensitivity and reviewed claims in one offline report."
+      "description": "Ask a question of omics data. Your agent runs every defensible analysis and shows which findings survive them all."
     }
   ]
 }
