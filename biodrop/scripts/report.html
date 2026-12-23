@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>BioDrop · @@title@@</title>
+<style>@@css@@</style></head>
+<body class="@@layout@@ @@state@@">
+<main>
+<header>
+<div class="brand"><svg id="mark" width="40" height="40" viewBox="-22 -22 44 44" aria-hidden="true"></svg>BioDrop</div>
+<span id="accession">@@accession@@</span><button id="seal" title="查看审核记录">@@status@@ <span aria-hidden="true">↗</span></button>
+</header>
+<div class="overline"><span>@@mode@@</span><i></i><span id="contrast"></span></div>
+<h1>@@title@@</h1>
+<section id="flow" aria-label="分析步骤，图标为示意，点击查看数据"></section>
+<p id="explain" aria-live="polite" hidden></p>@@blockers@@@@spatial@@
+<nav aria-label="分析视图">
+<button data-view="cloud">表达图谱</button>
+<button data-view="panel">逐基因比较</button>
+<button data-view="paper">文献复核</button>
+<button data-view="review">结论与审核</button>
+<label id="modelBox" hidden><span>模型</span><select id="model" aria-label="统计模型"></select></label>
+</nav>
+<section id="explore">
+<div id="toolbar">
+<div id="modes"><button data-shape="volcano">火山图</button><button data-shape="ma">MA 图</button></div>
+<strong id="subtitle"></strong>
+<div class="lookup">
+<label><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><path d="M12.5 12.5 18 18"/></svg>
+<input id="lookup" name="gene" aria-label="查找基因" autocomplete="off" placeholder="输入基因名或 ID" type="search"></label>
+<div id="matches" hidden></div>
+</div></div>
+<div class="spread">
+<div class="plate">
+<div id="legend"></div>
+<div id="map"><canvas aria-label="可交互的基因散点图。也可使用上方搜索框或下方基因名选择数据点。"></canvas><svg id="overlay" aria-hidden="true"></svg><div id="tooltip" hidden></div></div>
+<div id="forest" hidden></div>
+<p id="guide"></p>
+<div id="shortcuts" aria-label="快速选择基因"></div>
+</div>
+<aside>
+<div class="eyebrow" id="detailLabel"></div>
+<div class="focushead"><h2 id="gene"></h2><span id="sign"></span></div>
+<div id="identifier"></div>
+<div id="ratio" aria-live="polite"></div>
+<div id="interval"></div><div id="padj"></div>
+<div id="parallel"></div>
+<p id="scope"></p>
+<section id="individual">
+<div class="donorTitle"><strong id="profileTitle"></strong><small>log₂(标准化计数 + 1)</small></div>
+<svg id="donors" role="img"></svg>
+<div id="omitBox"><label for="omit">暂时移除</label><select id="omit"></select></div>
+<div id="influence" aria-live="polite"></div>
+<details id="donorValues"><summary>逐位查看标准化计数</summary><table></table></details>
+</section>
+</aside>
+</div>
+<div id="caveat"></div>
+<section id="robust" hidden><div><h3>换个模型，结果还稳吗？</h3><p id="limits"></p></div><div id="sensitivity"></div></section>
+</section>
+<section id="review" hidden>
+<h2>证据允许我们说什么？</h2>
+<div class="reviewGrid"><div>@@claims@@</div><div class="reviews"><h3>三阶段独立审核</h3>@@reviews@@<p>独立 AI 审核不能替代研究团队和统计人员的判断。</p></div></div>
+</section>
+<div id="warnings"></div>
+<details id="methods"><summary>研究设计与统计方法</summary><p>@@methods@@</p></details>
+<details id="files"><summary>下载主模型图表、结果与方法</summary><div>@@links@@</div></details>
+<footer><span>BioDrop　/　0.2</span><span id="foot"></span></footer>
+</main>
+<script id="dataset" type="application/json">@@data@@</script>
+<script>@@js@@</script>
+</body></html>

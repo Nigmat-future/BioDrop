@@ -1,0 +1,16 @@
+{
+  "name": "biodrop",
+  "metadata": {
+    "description": "Donor-aware RNA-seq comparisons and interactive evidence reports for Claude Code."
+  },
+  "owner": {
+    "name": "Nigmat-future"
+  },
+  "plugins": [
+    {
+      "name": "biodrop",
+      "source": "./biodrop",
+      "description": "Ask a two-group RNA-seq question. Inspect donor-level evidence, model sensitivity and reviewed claims in one offline report."
+    }
+  ]
+}

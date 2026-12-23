@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "SubagentStop": [{
+      "matcher": "^biodrop:reviewer$",
+      "hooks": [{
+        "type": "command",
+        "command": "python -I \"${CLAUDE_PLUGIN_ROOT}/scripts/review.py\"",
+        "timeout": 30
+      }]
+    }]
+  }
+}

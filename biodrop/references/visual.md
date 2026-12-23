@@ -1,0 +1,11 @@
+# Reader first
+
+Use an offline, interactive report and a separate manuscript figure. Start with a plain-language question. Make each flow step explain one real operation and the number it acts on. Show what was excluded and why. Do not animate fictitious progress. Announce holds in words. Keep simulation labels visible, even in exports.
+
+One visual argument per figure. The effect plot asks which shifts are distinguishable from zero and with what uncertainty. Keep the zero line visible, label the reference and comparison, and pair colour with position and shape. The linked donor view exposes heterogeneity. Paired lines are permitted only for the same person. Never imply a donor identity across groups for unpaired designs. Use exact adjusted P values from effects.tsv, not stars. Distinguish pointwise intervals from multiplicity control. Label the selection rule.
+
+Inspect rendered files at intended size. Use white backgrounds, restrained cool and warm hues, editable type and legible labels. Check long names, overlaps, clipping, small-screen reading, direction, sample counts, units, contrast, source data and uncertainty. When a figure fails, correct its data or layout and repeat review. Do not silently edit reviewed evidence. A manuscript requires its own journal, ethics, image-integrity and human statistical checks.
+
+The interactive view links volcano and MA plots to a searchable gene, its fold ratio, 95% Wald interval and available donor profiles. The volcano uses a square-root transform of minus log10 adjusted P, labeled with the original adjusted values. The MA axis uses log10(mean normalized count + 1). Neither view subsamples tests. The heatmap is row-scaled and unsuitable for comparing absolute abundance across genes. A model switch uses a stored second fit. A donor omission updates only the displayed log-mean diagnostic. Follow a reviewed statement back to its genes and evidence files. Free exploration outside those statements is unreviewed.
+
+Static effects and expression-map plots always show the primary fit. PDF and SVG preserve editable text at 183 mm width. For more than 4,000 genes the MA point layer alone uses a 600 dpi raster. PNG and LZW TIFF are also available. Source tables contain the unrounded estimates. The ZIP contains all local targets needed by the exported page. Keep the extracted directory structure.
