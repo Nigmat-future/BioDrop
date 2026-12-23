@@ -1,37 +1,52 @@
-# BioDrop
+<p align="center">
+  <img width="100%" src="docs/hero.png" alt="BioDrop · RNA-seq for Claude Code · Bulk, single-cell and spatial" />
+</p>
 
-**Ask an RNA-seq question in Claude Code. Trace the answer back to each donor.**
+<h3 align="center">Pick a gene. Check every donor.</h3>
 
-[**Download the interactive report ↗**](https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html) · [Install](#install) · [Bring your own data](#bring-your-own-data) · [中文指南](biodrop/README.md)
+<p align="center">
+  <a href="https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html"><strong>↓ Demo</strong></a> &nbsp; · &nbsp;
+  <a href="#quickstart">Install</a> &nbsp; · &nbsp;
+  <a href="#the-study">Study</a> &nbsp; · &nbsp;
+  <a href="biodrop/README.md">中文</a>
+</p>
 
-[![BioDrop reanalysis of GSE52778. In the same four donor pairs, 2,409 genes passed the adjusted P threshold with the ERCC label in the model and 3,697 without it. CRISPLD2 was estimated at 6.14-fold and 6.20-fold, respectively.](docs/biodrop.png)](https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html)
-
-> **Would you trust the longer gene list?** In this study, changing one technical term moved the count from **2,409** to **3,697**. The estimate for **CRISPLD2** barely changed. All four donors showed higher expression with dexamethasone.
-
-Open the downloaded HTML locally. Switch models, click a gene, then follow the paired lines. The [public example](https://github.com/Nigmat-future/BioDrop/releases/tag/v0.2.0) has Chinese controls, an English Methods section and no server dependency.
-
-## Install
-
-In Claude Code, run
+Ask **Claude Code** to compare two groups. BioDrop builds an interactive RNA-seq report with donor-level plots, model comparisons and a separate AI reviewer for each of three checkpoints.
 
 ```text
 /plugin install biodrop --marketplace Nigmat-future/BioDrop
 ```
 
-Run `/reload-plugins` or start a new session. Use a recent Claude Code with **Python 3.11+** available as `python`. BioDrop checks [dependencies](biodrop/requirements.txt) on first use and can set up a project virtual environment. The reviewed workflow needs the Agent tool and the bundled hook.
+## Did every donor respond?
 
-## Try the study
+We asked whether **CRISPLD2** expression rose in every donor after dexamethasone. Follow the lines in this public airway study.
+
+[![Four views of the GSE52778 report. Select CRISPLD2 on the volcano plot, inspect FKBP5 in four paired donors, compare eight genes on a heatmap and check estimates against the paper.](docs/walkthrough.gif)](https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html)
+
+<p align="center">
+  <a href="https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html"><strong>Explore GSE52778 offline ↗</strong></a><br/>
+  <sub>One HTML file · Chinese controls · English Methods · No installation needed to view</sub>
+</p>
+
+## Quickstart
+
+**1. Install** with the command above in Claude Code, then run `/reload-plugins`. Use a recent Claude Code with Python 3.11+ available as `python`. The skill checks [Python dependencies](biodrop/requirements.txt) on first use.
+
+**2. Ask** in your own words. Try the built-in study first.
 
 ```text
-/biodrop:analyze In GSE52778, did CRISPLD2 rise in every donor after dexamethasone? Compare with the paper.
+/biodrop:analyze In GSE52778, did CRISPLD2 rise in every donor after dexamethasone?
 ```
 
-| Try this | What to look for |
-| --- | --- |
-| **Switch the model** | Compare two fitted estimates and their 95% Wald intervals. The dots in the plots represent the same 22,369 tested genes. |
-| **Leave one donor out** | Watch the mean log-expression difference change. This diagnostic keeps normalization fixed and does not refit the model. |
-| **Check the paper** | Of 316 published hits, 295 had unique matches. All 295 agreed in direction. The other 21 remain visible in the denominator. |
-| **Open a claim** | Read the reviewer's reason and limitation. Select a gene to return to the evidence. |
+**3. Challenge the answer.** Open the report. Follow the four paired lines. Leave out a donor to see how the mean log difference changes, or switch models to inspect a separate fit. Only the model switch uses a refit.
+
+## The study
+
+**Same eight samples. Two different gene lists.** A single technical term moved the count from **2,409** to **3,697** significant genes. Yet the estimate for CRISPLD2 barely changed, and expression rose in all four donors.
+
+[![Two volcano plots comparing models with and without the ERCC label. CRISPLD2 was estimated at 6.14-fold and 6.20-fold, respectively.](docs/biodrop.png)](https://github.com/Nigmat-future/BioDrop/releases/download/v0.2.0/BioDrop-GSE52778.html)
+
+Of 316 published hits, 295 matched uniquely. All 295 agreed in direction. The other 21 stay in the denominator. This is a reanalysis of the same study, so it cannot establish independent replication.
 
 <details>
 <summary><strong>Why can one label change the answer?</strong></summary>
@@ -45,15 +60,19 @@ Only one donor pair changes GEO `ercc_mix` label. With that term in the model, t
 | Donor + ERCC label + condition | 6.14× (4.70–8.04) | 2,409 |
 | Donor + condition | 6.20× (5.00–7.67) | 3,697 |
 
-Both fits warned about dispersion estimation. With just two and three residual degrees of freedom, respectively, the results are exploratory. Agreement with the paper measures overlap within one study. Independent replication would require new data.
+Both fits warned about dispersion estimation. With just two and three residual degrees of freedom, respectively, the results are exploratory.
 
 </details>
 
-## Three reviews before release
+## What could stop a report?
 
-**Study design → Statistical results and figures → Individual claims**
+| Checkpoint | A question the reviewer asks |
+| :--- | :--- |
+| **01　Design** | Are these independent donors, or many cells from the same person? |
+| **02　Analysis** | Do the figures agree with the tables? Does the finding depend on one donor? |
+| **03　Claims** | Does every sentence hold up against the actual estimates and uncertainty? |
 
-Each stage runs a fresh read-only reviewer. A missing decision, changed evidence or an unsupported claim blocks the normal release command. A successful release produces an offline HTML report, result tables, editable PDF and SVG figures, 600 dpi TIFFs, Methods and a ZIP with checksums.
+Each stage uses a fresh read-only AI reviewer through the Claude Code Agent tool. A missing decision, changed evidence or an unsupported claim blocks the normal release command. A successful release produces an offline HTML report, result tables, editable PDF and SVG figures, 600 dpi TIFFs, Methods and a ZIP with checksums.
 
 AI review helps identify weak reasoning. It cannot replace a statistical reviewer or establish clinical efficacy. The public example used three separate T3 review agents. The Claude Code plugin uses `biodrop:reviewer` and a `SubagentStop` hook.
 
