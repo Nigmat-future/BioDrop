@@ -1,8 +1,8 @@
 {
   "name": "biodrop",
   "author": {"name": "Nigmat-future"},
-  "version": "1.0.0",
-  "description": "Ask a question of omics data. Your agent runs every defensible analysis and shows which findings survive them all.",
+  "version": "1.1.0",
+  "description": "Analyze omics data, investigate leads, find independent GEO cohorts and review the evidence.",
   "repository": "https://github.com/Nigmat-future/BioDrop",
   "license": "MIT"
 }

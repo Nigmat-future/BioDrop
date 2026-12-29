@@ -10,12 +10,13 @@
 <p align="center">
   <a href="https://github.com/Nigmat-future/BioDrop/releases/download/v1.0.0/BioDrop-GSE96583.html"><strong>↓ Live report</strong></a> &nbsp;·&nbsp;
   <a href="#install">Install</a> &nbsp;·&nbsp;
-  <a href="#there-is-no-pipeline">Why it has no pipeline</a> &nbsp;·&nbsp;
+  <a href="#how-the-research-loop-works">Research loop</a> &nbsp;·&nbsp;
+  <a href="#finding-independent-cohorts">Independent cohorts</a> &nbsp;·&nbsp;
   <a href="#tried-on-real-data">Real data</a> &nbsp;·&nbsp;
   <a href="README.zh-CN.md">中文</a>
 </p>
 
-Ask your agent a question about omics data. BioDrop makes it write down every analysis a careful reviewer would accept, run them all, and count. Then a second agent tries to break the answer.
+Ask your agent an omics question. BioDrop compares defensible analyses, finds the choices that change the answer, and tests new leads against the other fits. The agent follows up, then an independent reviewer checks the evidence. Each round stays in one offline report.
 
 ## Install
 
@@ -35,7 +36,51 @@ Then ask in your own words. There are no commands to learn.
 
 ```text
 In GSE96583, does interferon beta turn on CXCL10 in every cell type, or only in monocytes?
+Find what changes the answer. Show one new lead and try to disprove it.
 ```
+
+## How the research loop works
+
+The agent retrieves data, chooses models, writes and runs the fitting code, investigates the results and gets an independent review. The local script freezes the plan, runs comparisons, selects a follow-up and records the outcome. It never runs commands found in the study. The existing `freeze` and `build` commands still work for standalone studies.
+
+1. **Explain disagreement.** For each claim, compare fits that differ in exactly one choice. Open the two run IDs to see the same feature in each. Counts are descriptive. The same fit can occur in several comparisons.
+2. **Explore beyond the question.** From the default fit, take up to three additional features per layer with BH-adjusted P below 0.05. Exclude named targets and claims. Check each lead in every other analysis, including unit omissions. Flag reversals, attenuation and missing checks. Retention requires all checks to keep the direction and at least half the original effect magnitude on the fitted scale. This exploratory convention says nothing about significance in other fits or independent replication.
+3. **Investigate.** The next question comes from an influential unit, a missing test, a matched disagreement, incomplete pairing, a new lead or a need for outside evidence. The agent examines the source, adds a justified test or explains the limit. New runs are labelled. The original and updated counts remain visible.
+4. **Review and revise.** A fresh agent can require a correction or another analysis. Changes to fit tables, claims, analysis scripts, follow-up or computed findings invalidate the earlier approval. Stop with objections visible if the budget runs out. No approval is generated locally.
+
+### Replaying a folder
+
+Run the following from [the skill directory](biodrop/skills/analyze). Python 3.9+ and its standard library suffice for the script. The agent supplies its statistical tools.
+
+```sh
+python biodrop.py loop STUDY
+```
+
+Start with an empty directory or a copy of a study. Follow `next.action` in `loop.json` and repeat the same command after each change. The [agent instructions](biodrop/skills/analyze/SKILL.md) specify the tables. A missing plan, fit or claim queues work without inventing results. At `investigate`, save `followup.json` with `from` copied from `next.source` and a `reason` describing the check and result. Add choices before fitting them. At `review`, a separate agent uses [the review brief](biodrop/skills/analyze/skeptic.md). Handle `revise` before resubmitting. An unchanged rerun consumes no round. The limit is four distinct evidence snapshots. When work stalls, disclose what remains unresolved. Only `complete` represents a current, unopposed review.
+
+### Finding independent cohorts
+
+Ask the agent to validate the leads from a reviewed GEO study in independent cohorts. Set `cohort` to the original GSE accession before freezing the discovery study. The agent searches by design, checks recruitment and pairing, and locks the external comparisons before fitting. All leads remain in the Holm family, including missing measurements. Direct replication, related designs and interactions are reported separately. A fresh agent reviews the external evidence.
+
+From the skill directory run `python biodrop.py replicate SOURCE OUT --query "GEO search terms"`. Multiple queries are allowed. The initial search sends the source GSE accession and design terms to NCBI. Rerun without search terms to use the cached records offline. Follow the [independent cohort workflow](biodrop/skills/analyze/replication/guide.md) and the action in `replication.json`. Open `OUT/validation.html` for the results. The discovery folder stays unchanged. The script blocks shared GSM identifiers and BioProjects. Different public identifiers alone cannot rule out participant overlap.
+
+For example, if a follow-up measurement is lower after training, ask the agent to test two possible explanations.
+
+```text
+Could the response peak be lower, or did we sample at a different point in the response?
+Find studies that measured the same participants at several times before and after training.
+Keep other cohorts separate and show which explanations still fit the observed time points.
+```
+
+A single reading can establish a difference at that time. Locating a peak requires measurements around it. When a study only measures people who already train, it can describe their response over time but cannot show whether training shifted the peak.
+
+### Optional learning between studies
+
+Set a stable `cohort` in the plan before the first freeze and pass `--memory DIR` to every loop call. Keep that directory private. Use one identifier for overlapping samples. BioDrop cannot infer overlap. Without this option there is no shared store.
+
+Three policies rank the same initial pool by lowest adjusted P, largest absolute effect or strongest direction-adjusted interval bound. Each proposes up to three per layer. Replay scores the fraction retained under the other fits. A reviewed, on-time study with no failed runs, one omission per unit and at least one lead contributes once. A file named with a hash of the cohort ID contains only a timestamp, version and counts. The hash does not anonymize a guessable ID.
+
+The policy is fixed on entry. Excluding the current cohort, at least three prior cohorts are required. The best rule by mean fraction over earlier cohorts must beat the adjusted-P baseline there and on the most recent cohort separately. Otherwise the baseline stays. A change affects exploratory ordering only. The evidence is too limited to infer general superiority. The studies below describe the earlier release.
 
 ## The rise that was a leak
 
@@ -58,11 +103,11 @@ We took a finished study and broke it on purpose, twice. A fresh agent got the f
 
 Each check took about a minute. A different agent caught the swap again when we repeated it with the final brief. Two errors in one dataset is a small test, and both could be found in the public record. An error that the record does not show would be harder.
 
-## There is no pipeline
+## Who makes the scientific decisions?
 
 Version 0.3 shipped 4,800 lines of pipeline and documentation. We deleted it. A frontier agent already knows how to read a GEO record, choose a model and run DESeq2. What it lacks is a reason to doubt its first answer.
 
-So BioDrop is now one page of instructions, a half-page brief for the second agent, one script and one web page. It leaves every scientific decision to the agent and holds it to four rules.
+The core workflow uses a short agent brief, a separate review brief, one script and one web page. The optional GEO module has its own search, validation report and review guide. The agent chooses the statistical models under four constraints.
 
 | Rule | What it stops |
 | :-- | :-- |
@@ -108,6 +153,6 @@ Running every reasonable analysis is an old and good idea. It is called a [multi
 python -m pytest -q
 ```
 
-The script needs Python 3.9+ and nothing else. Your agent brings the statistics packages. A test fails if the instructions grow past one page.
+The core script needs Python 3.9+ and the standard library. GEO search uses HTTPS. If the Windows certificate store cannot load, configure SSL_CERT_FILE or install certifi. Your agent brings the statistics packages. A test limits the length of the core instructions.
 
 MIT licence. The earlier pipeline is still available as [v0.3.0](https://github.com/Nigmat-future/BioDrop/releases/tag/v0.3.0). [Report an issue](https://github.com/Nigmat-future/BioDrop/issues).

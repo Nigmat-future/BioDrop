@@ -103,6 +103,17 @@ tbody tr:hover { background: var(--tint); }
 .claim h3 { font: 500 1.16rem/1.5 var(--serif); max-width: 46em; }
 .claim h3 button { text-align: left; }
 .claim .verdict { margin-top: 3px; }
+#roundLink { display: inline-block; color: var(--down); margin-top: 10px; font-size: .9rem; text-underline-offset: .2em; }
+#research { scroll-margin-top: 18px; }
+#research h3 { margin: 22px 0 6px; font-size: 1rem; }
+#research p { max-width: 90ch; }
+#research .result { display: grid; grid-template-columns: minmax(120px, 22%) 1fr; align-items: baseline; gap: 4px 16px; border-top: 1px solid var(--rule); padding: 10px 0; }
+#research button { text-align: left; color: var(--down); font-weight: 600; text-decoration: underline; text-underline-offset: .18em; }
+#research p button { margin-inline-start: .6em; font-size: .92em; }
+#research .result p + p { margin-top: 4px; }
+#research .route { padding: 12px 16px; border-left: 3px solid var(--down); background: var(--tint); margin: 12px 0; }
+#research ol { padding-left: 1.4em; }
+#research li + li { margin-top: .5rem; }
 #plan dl { display: grid; grid-template-columns: minmax(110px, 13em) 1fr; margin-top: 14px; font-size: .93rem; }
 #plan dt, #plan dd { padding: 10px 0; border-top: 1px solid var(--rule); }
 #plan dt { font-weight: 600; padding-right: 18px; }
@@ -113,6 +124,7 @@ summary { cursor: pointer; font-weight: 600; }
 pre { overflow: auto; max-height: 440px; background: var(--tint); padding: 14px; font: .8rem/1.55 ui-monospace, Consolas, monospace; white-space: pre; overflow-wrap: normal; }
 .foot { justify-content: space-between; margin-top: 40px; border-top: 1.5px solid var(--ink); padding-top: 12px; font-size: .82rem; color: var(--dim); }
 @media (max-width: 760px) {
+  #research .result { grid-template-columns: 1fr; }
   #stage, #tally { grid-template-columns: 1fr 1fr; }
   #stage > *, #tally p { grid-column: 1 / -1; justify-self: stretch; }
   #tally { align-items: start; }
@@ -134,6 +146,7 @@ pre { overflow: auto; max-height: 440px; background: var(--tint); padding: 14px;
 </header>
 <h1 id="question"></h1>
 <p id="answer"></p><span class="verdict" id="answerVerdict"></span><p id="answerLimit"></p>
+<a href="#research" id="roundLink" hidden></a>
 <div id="strip" hidden><h3 id="stripTitle"></h3><svg id="squares" role="img"></svg><p class="small" id="stripText"></p></div>
 
 <div id="tally"><div><strong id="any"></strong><span id="anyText"></span></div><div><strong id="all"></strong><span id="allText"></span></div><p id="spread"></p></div>
@@ -149,6 +162,7 @@ pre { overflow: auto; max-height: 440px; background: var(--tint); padding: 14px;
 <div><div class="headline"><h3 id="curveTitle"></h3><span><button class="link" id="saveCurve"></button> &nbsp; <button class="link" id="saveMap"></button></span></div>
 <svg id="curve" tabindex="0" role="slider"></svg></div>
 
+<section id="research" hidden></section>
 <section><h2 id="swayTitle"></h2><p id="swayText"></p><div id="sway"></div></section>
 <section><h2 id="listTitle"></h2>
   <div id="tools"><select id="filter"></select><select id="versus" hidden></select><button class="link" id="export"></button></div>
@@ -164,6 +178,18 @@ pre { overflow: auto; max-height: 440px; background: var(--tint); padding: 14px;
 "use strict";
 const WORDS = {
   en: {
+    rounds: "Research log · Round {n}", investigate: "Investigate the finding", awaitReview: "Awaiting independent review", revise: "Revision requested", complete: "Review complete", stop: "Round limit reached with open questions",
+    roundLine: "{feature} · Hypothesis tested — {expect}. Supported in {held} of {total} analyses, testable in {tested}. {review}",
+    focusUnit: "Check how the result changes without {units}.", focusContrast: "Compare the two fits that differ only in {axis}.",
+    focusPairs: "Account for the missing pair measurements.", focusCoverage: "Find out why {missing} analyses could not test this claim.",
+    focusLead: "What would distinguish this exploratory finding from a sample-specific effect?", focusReplicate: "Which independent cohort could test this answer?",
+    decision: "Follow-up", diagnostics: "What changes the answer?", matched: "Changing only {axis} changed support in {changed} of {compared} matched comparisons. The estimate crossed or reached zero in {crossed} of those.",
+    paired: "{pairs} complete pairs out of {n} units. {up} rose and {down} fell. Median paired difference {delta} on the input scale.",
+    noMatch: "No change in support found in available comparisons that vary one choice.", runYes: "Supports", runNo: "Does not support",
+    explore: "Exploratory leads", ranking: "Up to three per layer, ordered by {rule} using the default fit. Checked against every other fit, including omissions. Retention means the same direction and at least half the original magnitude throughout. These are same-sample leads, outside the original claims.",
+    rankQ: "lowest adjusted P", rankEffect: "largest absolute effect", rankBound: "largest interval bound in the direction of the effect",
+    counts: "{tested}/{total} checks available", retained: "Effect retained", weaker: "Effect fell below half", reversed: "Direction reversed or effect vanished", incomplete: "Incomplete checks",
+    emptyLeads: "No additional feature passed the default screen.", prior: "Earlier cohorts in ranking replay · {n}", inspect: "Inspect {run}",
     current: "Challenged by a second agent, no objection", objected: "A second agent objects", gaps: ". Gaps it named: {n}", stale: "Changed since the second agent looked", none: "No second agent has challenged this yet",
     up: "Significant rise", down: "Significant fall", flat: "No meaningful change", holds: "{way} in all {total} analyses", tested: "{way} in all {tested} analyses that could test it. {gap} could not.",
     depends: "{way} in {held} of {total} analyses", swing: ". Weakest under {0} = {1}, {2} of {3}.",
@@ -185,6 +211,18 @@ const WORDS = {
     limitsText: "All analyses share the same samples. Agreement between them does not rule out confounding, and it is not replication.", review: "Second agent", code: "Code", made: "BioDrop · {0}", seal: "Evidence {0}", computed: "Computed from the fitted tables",
   },
   zh: {
+    rounds: "研究记录 · 第 {n} 轮", investigate: "待追查", awaitReview: "待独立复核", revise: "有待处理的异议", complete: "复核完成", stop: "已到轮次上限，仍有未解决的问题",
+    roundLine: "{feature} · 检验“{expect}”这一假设。{total} 种分析中有 {tested} 种可检验，{held} 种支持。{review}",
+    focusUnit: "核对去掉 {units} 后的变化。", focusContrast: "对照仅在“{axis}”上不同的两次分析。",
+    focusPairs: "核对没有成对测量的样本。", focusCoverage: "查明 {missing} 种分析无法检验该结论的原因。",
+    focusLead: "如何区分这条探索性线索与这批样本特有的现象？", focusReplicate: "哪些独立样本能检验这个答案？",
+    decision: "追查记录", diagnostics: "哪些选择改变了答案？", matched: "只改变“{axis}”时，{compared} 对可比分析中有 {changed} 对的支持情况发生变化，其中 {crossed} 对的效应反转或归零。",
+    paired: "{n} 个独立单位中，{pairs} 个有完整配对。{up} 个上升，{down} 个下降。按输入量纲计算，配对差值中位数为 {delta}。",
+    noMatch: "在仅改变一项选择的可比分析中，未发现支持情况变化。", runYes: "支持", runNo: "不支持",
+    explore: "探索性线索", ranking: "在默认分析中按{rule}，每层最多取三项，再逐一核对其他分析和留一结果。所有复算方向一致、效应幅度至少保留一半，才算保留。这些线索来自同一批样本，不计入原定结论。",
+    rankQ: "校正 P 值从小到大排序", rankEffect: "效应绝对值从大到小排序", rankBound: "沿效应方向的区间下界从大到小排序",
+    counts: "可核对 {tested}/{total} 次", retained: "效应保留", weaker: "幅度不足一半", reversed: "方向反转或效应归零", incomplete: "核对不完整",
+    emptyLeads: "默认分析中没有其他特征通过初筛。", prior: "参与排序回放的既往队列数 · {n}", inspect: "查看 {run}",
     current: "另一个 agent 质疑过，没有异议", objected: "另一个 agent 提出异议", gaps: "，另指出 {n} 处缺口", stale: "质疑之后内容又有改动", none: "尚未经过另一个 agent 质疑",
     up: "显著上升", down: "显著下降", flat: "没有实质变化", holds: "{total} 种分析全部{way}", tested: "能检验它的 {tested} 种分析全部{way}，另有 {gap} 种无法检验。",
     depends: "{total} 种分析中有 {held} 种{way}", swing: "。{0} = {1} 时最弱，{3} 种里有 {2} 种。",
@@ -230,7 +268,6 @@ const inflate = async (text) => {
 const [REF, TARGET] = P.contrast, UNIT = P.unit.name, LOG = /log2/i.test(P.scale || "log2 fold change");
 const sig = (x) => (x >= 100 ? N(Math.round(x)) : x >= 10 ? x.toFixed(1) : x >= 0.1 ? x.toFixed(2) : x.toPrecision(2));
 const size = (x) => (LOG ? sig(2 ** x) + "×" : (x < 0 ? "−" : "+") + sig(Math.abs(x)));
-const pText = (code) => { const q = 10 ** (-code / 200); return code >= 32000 ? "< 1e-160" : code > M.cut && q >= 0.0495 ? "< 0.05" : q < 0.001 ? q.toExponential(1) : q.toFixed(3); };
 for (let i = 0; i < 21; i++) {
   const t = (i * 2 * Math.PI) / 21, a = 7 + 2 * Math.cos(t * 3), c = i < 6 ? "var(--up)" : "var(--ink)";
   draw($("mark"), "line", { x1: a * Math.cos(t), y1: a * Math.sin(t), x2: 18 * Math.cos(t), y2: 18 * Math.sin(t), stroke: c, "stroke-width": 1.7 });
@@ -251,7 +288,12 @@ for (let i = 0; i < 21; i++) {
     }
   });
   const raw = (r, f, k) => D[(r * F + f) * 4 + k], seen = (r, f) => raw(r, f, 0) !== -32768;
-  const eff = (r, f) => raw(r, f, 0) / M.scale, code = (r, f) => raw(r, f, 3);
+  const estimate = (r, f, k) => M.exact[f]?.[r]?.[k] ?? raw(r, f, k) / M.scale;
+  const eff = (r, f) => estimate(r, f, 0), code = (r, f) => raw(r, f, 3);
+  const pText = (r, f) => {
+    const strength = code(r, f), q = M.exact[f]?.[r]?.[3] ?? (strength >= 32000 ? 0 : 10 ** (-strength / 200));
+    return q < 1e-160 ? "< 1e-160" : strength > M.cut && q >= 0.0495 ? "< 0.05" : q < 0.001 ? q.toExponential(1) : q.toFixed(3);
+  };
   const vote = (r, f) => (!seen(r, f) ? null : code(r, f) <= M.cut ? 0 : Math.sign(raw(r, f, 0)));
   const up = new Uint16Array(F), down = new Uint16Array(F), tested = new Uint16Array(F), hits = runs.map(() => 0);
   runs.forEach((run, r) => {
@@ -333,6 +375,64 @@ for (let i = 0; i < 21; i++) {
   for (const [name, text] of Object.entries(M.code)) { const d = add($("code"), "details"); add(d, "summary", name); add(d, "pre", text); }
   $("made").textContent = T("made", [M.made]);
   $("seal").textContent = T("seal", [M.evidence]);
+
+  if (M.loop) {
+    const { rounds, next, analysis, policy, followup } = M.loop, log = $("research"), link = $("roundLink");
+    const heading = T("rounds", { n: rounds.length }), status = T(next.action === "review" ? "awaitReview" : next.action);
+    const label = (item) => [item.layer, item.feature].filter(Boolean).join(" / ");
+    const inspect = (parent, item, id, text) => {
+      const b = add(parent, "button", text);
+      b.onclick = () => {
+        halt();
+        pick(item.at);
+        go(id ? M.ids.indexOf(id) : 0);
+        $("bar").scrollIntoView({ block: "start" });
+      };
+    };
+    log.hidden = link.hidden = false;
+    link.textContent = heading + " · " + status;
+    add(log, "h2", heading);
+    const box = add(log, "div", undefined, "route"), focus = rounds[0].focus;
+    const question = { unit: "focusUnit", contrast: "focusContrast", pairs: "focusPairs", coverage: "focusCoverage", lead: "focusLead", replicate: "focusReplicate" };
+    add(box, "strong", status);
+    add(box, "p", label(focus) + " · " + T(question[focus.kind], { ...focus, units: (focus.omitted || []).join(", ") }));
+    if (followup.reason) add(box, "p", T("decision") + " · " + followup.reason);
+    const history = add(log, "ol");
+    for (const r of rounds) {
+      const row = add(history, "li", T("roundLine", { ...r, feature: label(r), expect: T(r.expect), review: T(r.review) }));
+      for (const note of [...r.objections, ...r.missing]) add(row, "p", note, "small");
+    }
+    add(log, "h3", T("diagnostics"));
+    for (const item of analysis.claims) {
+      const row = add(log, "div", undefined, "result");
+      inspect(row, item, null, label(item));
+      const body = add(row, "div");
+      if (item.pairs) add(body, "p", T("paired", { ...item, n: P.unit.n, delta: Number(item.median.toPrecision(4)) }));
+      if (!item.contrasts.length) add(body, "p", T("noMatch"), "small");
+      for (const split of item.contrasts) {
+        const line = add(body, "p", T("matched", split));
+        split.example.forEach((id, i) => {
+          line.append("  ");
+          inspect(line, item, id, id + " · " + T(i ? "runNo" : "runYes"));
+        });
+      }
+    }
+    add(log, "h3", T("explore"));
+    if (!analysis.leads.length) add(log, "p", T("emptyLeads"));
+    else {
+      const key = { q: "rankQ", effect: "rankEffect", bound: "rankBound" };
+      add(log, "p", T("ranking", { rule: T(key[policy.rule]) }) + " " + T("prior", { n: policy.history }), "small");
+      for (const item of analysis.leads) {
+        const row = add(log, "div", undefined, "result");
+        inspect(row, item, null, label(item));
+        const detail = add(row, "p", size(item.effect) + " · " + T(item.outcome) + " · " + T("counts", item));
+        if (item.witness) {
+          detail.append("  ");
+          inspect(detail, item, item.witness, T("inspect", { run: item.witness }));
+        }
+      }
+    }
+  }
 
   // ---------------------------------------------------------------- volcano
   const canvas = document.querySelector("canvas"), over = document.querySelector("#map svg"), X = new Float32Array(F), Y = new Float32Array(F);
@@ -454,7 +554,7 @@ for (let i = 0; i < 21; i++) {
     const value = (r) => (seen(r, gene) ? eff(r, gene) : 1e9);
     order = [...full].sort((a, b) => value(a) - value(b));
     columns = [...order, ...drops].map((r, i) => ({ r, x: L + step * (i + 0.5) + (i >= full.length ? gapX : 0) }));
-    const ends = columns.filter((c) => seen(c.r, gene)).flatMap(({ r }) => [eff(r, gene), ...(raw(r, gene, 1) === -32768 ? [] : [raw(r, gene, 1) / M.scale, raw(r, gene, 2) / M.scale])]);
+    const ends = columns.filter((c) => seen(c.r, gene)).flatMap(({ r }) => [eff(r, gene), ...(raw(r, gene, 1) === -32768 ? [] : [estimate(r, gene, 1), estimate(r, gene, 2)])]);
     const mid = Math.max(...ends.map(Math.abs)), lo = Math.max(Math.min(0, ...ends), -4 * mid), hi = Math.max(0, ...ends), pad = (hi - lo) * 0.06 || 1;
     const y = (v) => base - ((v - lo + pad) / (hi - lo + 2 * pad)) * (base - top);
     const here = columns.find((c) => c.r === run);
@@ -469,7 +569,7 @@ for (let i = 0; i < 21; i++) {
     for (const { r, x } of columns) {
       if (!seen(r, gene)) { draw(svg, "text", { ...text, x, y: y(0) - 5, "text-anchor": "middle" }, "×"); continue; }
       const v = vote(r, gene), e = eff(r, gene), c = e > 0 ? hue("up") : hue("down"), judged = v || runs[r].omit;
-      if (raw(r, gene, 1) !== -32768) draw(svg, "line", { x1: x, x2: x, y1: y(Math.max(lo, raw(r, gene, 1) / M.scale)), y2: y(raw(r, gene, 2) / M.scale), stroke: c, "stroke-width": Math.min(2, step * 0.2), opacity: 0.5 });
+      if (raw(r, gene, 1) !== -32768) draw(svg, "line", { x1: x, x2: x, y1: y(Math.max(lo, estimate(r, gene, 1))), y2: y(estimate(r, gene, 2)), stroke: c, "stroke-width": Math.min(2, step * 0.2), opacity: 0.5 });
       lift0.push(draw(svg, "circle", { cx: x, cy: y(e), r: dot, fill: judged ? c : hue("page"), stroke: c, "stroke-width": 1.6 }));
     }
     let k = base + 26;
@@ -576,7 +676,10 @@ for (let i = 0; i < 21; i++) {
     add($("size"), "small", seen(run, f) ? T("here") : T("untested"));
     const a = range(full), d = range(drops), box = $("detail");
     box.replaceChildren();
-    if (seen(run, f)) { if (raw(run, f, 1) !== -32768) add(box, "div", T("ci", { lo: size(raw(run, f, 1) / M.scale), hi: size(raw(run, f, 2) / M.scale) })); add(box, "div", T("adj", { q: pText(code(run, f)) })); }
+    if (seen(run, f)) {
+      if (raw(run, f, 1) !== -32768) add(box, "div", T("ci", { lo: size(estimate(run, f, 1)), hi: size(estimate(run, f, 2)) }));
+      add(box, "div", T("adj", { q: pText(run, f) }));
+    }
     if (a.some) add(box, "div", T("range", a));
     if (d.some) add(box, "div", T("drop", { ...d, u: UNIT }));
     $("curveTitle").textContent = T("curve", { g: names[f][1] });
@@ -637,7 +740,7 @@ for (let i = 0; i < 21; i++) {
       add(add(tr, "th"), "button", names[f][1]).onclick = () => { pick(f); $("bar").scrollIntoView({ behavior: "smooth" }); };
       add(tr, "td", `${held(f)} / ${full.length}`);
       add(tr, "td", seen(run, f) ? size(eff(run, f)) : "·");
-      add(tr, "td", seen(run, f) ? pText(code(run, f)) : "·");
+      add(tr, "td", seen(run, f) ? pText(run, f) : "·");
       add(tr, "td", size(Math.min(...e)) + " – " + size(Math.max(...e)), "wide");
     }
     $("count").textContent = matches.length ? T("of", { a: N(page * 12 + 1), b: N(page * 12 + slice.length), n: N(matches.length) }) : T("zero");

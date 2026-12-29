@@ -2,10 +2,13 @@
 
     python biodrop.py freeze STUDY    plan.json -> runs.json
     python biodrop.py build  STUDY    fits, claims -> report.html, verdicts.tsv
+    python biodrop.py loop   STUDY [--memory DIR]    advance the study and write loop.json
+    python biodrop.py replicate STUDY OUT [--query TERMS]    independently test exploratory leads in GEO
 
-Standard library only. It never fits a model. It reads what the fits say and does the counting.
+The host agent fits models. BioDrop runs the comparisons and chooses the next question.
 """
 
+import argparse
 import base64
 import csv
 import hashlib
@@ -13,13 +16,15 @@ import json
 import math
 import re
 import sys
+import tempfile
 import zlib
 from array import array
 from concurrent.futures import BrokenExecutor, ProcessPoolExecutor
 from datetime import datetime, timezone
-from itertools import product, repeat
+from itertools import combinations, product, repeat
 from operator import itemgetter, ne
 from pathlib import Path
+from statistics import median
 
 ALPHA = 0.05
 LARGE = 5e7  # bytes of fits from which several processes save time
@@ -42,7 +47,14 @@ def load(path, default=None):
 
 
 def save(path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
+    text = json.dumps(value, ensure_ascii=False, indent=1, allow_nan=False)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+        name = Path(temp.name)
+        temp.write(text.encode("utf-8"))
+    try:
+        name.replace(path)
+    finally:
+        name.unlink(missing_ok=True)
 
 
 def rows(path):
@@ -73,7 +85,9 @@ def grid(plan):
     need(1 < len(runs) <= 256, f"{len(runs)} analyses. Declare between 2 and 256")
     default = {name: axes[name]["options"][0] for name in names}
     need(runs[0]["choices"] == default, "the first option of every choice is the default analysis, so it cannot be skipped")
-    return runs + [{"choices": default, "omit": unit} for unit in plan.get("omit", [])]
+    omit = plan.get("omit", [])
+    need(all(omit) and len(set(omit)) == len(omit), "each omitted unit needs a unique non-empty ID")
+    return runs + [{"choices": default, "omit": unit} for unit in omit]
 
 
 def key(run, first):
@@ -101,6 +115,8 @@ def freeze(study):
                 count += 1
                 fresh.append({"id": f"a{count:02}", **run, "added": now})
         merged = [{**run, "choices": {**first, **run["choices"]}} for run in old["runs"]] + fresh
+        if merged == old["runs"]:
+            return
         save(study / "runs.json", {**old, "runs": merged})
         print(f"{len(fresh)} analyses added to {len(old['runs'])} already frozen. The report will say they came later.")
         return
@@ -183,23 +199,26 @@ def call(value):
     return 0 if value[3] >= ALPHA else (value[0] > 0) - (value[0] < 0)
 
 
+def supports(value, claim):
+    if claim["expect"] == "flat":
+        margin = claim["margin"]
+        return value[1] is not None and -margin < value[1] and value[2] < margin
+    return call(value) == (1 if claim["expect"] == "up" else -1)
+
+
 def judge(name, claim, plan, runs, fits):
     """Count one claim over the frozen analyses. The agent never supplies this verdict."""
     want = claim["expect"]
     need(want in ("up", "down", "flat"), f"{name[1]}: expect is up, down or flat")
     margin = claim.get("margin")
-    need(want != "flat" or margin, f"{name[1]}: 'flat' needs a margin, because a large p value is not evidence of no change")
-
-    def passes(value):
-        if want == "flat":
-            return value[1] is not None and -margin < value[1] and value[2] < margin
-        return call(value) == (1 if want == "up" else -1)
+    need(want != "flat" or (type(margin) in (int, float) and math.isfinite(margin) and margin > 0),
+         f"{name[1]}: 'flat' needs a positive margin, because a large p value is not evidence of no change")
 
     held, tested, split, kinds = 0, 0, {}, set()
     for run in runs:
         if run["omit"] or run["id"] not in fits or name not in fits[run["id"]]:
             continue
-        ok = passes(fits[run["id"]][name])
+        ok = supports(fits[run["id"]][name], claim)
         tested, held = tested + 1, held + ok
         kinds.add(tuple(fits[run["id"]][name]))
         for axis, option in run["choices"].items():
@@ -263,8 +282,10 @@ def sentence(claim, name, plan, runs, fits, tally, points):
     if each := paired(points):
         same = sum(x * main[0] > 0 for x in each)
         each = [short(2**x if "log2" in plan.get("value", "").lower() else x) for x in sorted(each)]
-        known.update(units=str(same), unit_min=each[0], unit_max=each[-1])
+        known.update(units=str(same), pairs=str(len(each)), unit_min=each[0], unit_max=each[-1])
     text = claim["say"]
+    if "{units}" in text and "{n}" in text and "{pairs}" not in text:
+        need(known.get("pairs") == known["n"], f"{name[1]}: use {{units}} of {{pairs}} complete pairs. {{n}} counts all units")
     for field in ("say", "limit"):
         bare = claim.get(field, "")
         need(bare.strip(), f"{name[1]}: every claim needs '{field}'")
@@ -325,6 +346,266 @@ def chain(blocks):
     return parents, pack(b"".join(out))
 
 
+# -------------------------------------------------------- research loop
+
+# Only the order of exploratory leads can change. Neither thresholds nor which
+# confirmatory analyses count are learned. A case is a whole cohort, never a gene.
+RULES = ("q", "effect", "bound")
+LOOP_VERSION = 1
+MAX_ROUNDS = 4
+
+
+def cohort_key(plan):
+    cohort = plan.get("cohort")
+    need(isinstance(cohort, str) and cohort.strip(), "set plan.cohort to a stable dataset ID to use --memory")
+    return hashlib.sha256(cohort.strip().casefold().encode()).hexdigest()
+
+
+def choose_policy(memory, plan):
+    """Select on older cohorts, challenge once on the newest, exclude this study."""
+    policy = dict(rule="q", history=0)
+    if memory is None:
+        return policy
+    own = cohort_key(plan)
+    cases = []
+    for file in memory.glob("biodrop-*.json"):
+        if file.name == f"biodrop-{own}.json":
+            continue
+        record = load(file)
+        need(isinstance(record, dict) and record.get("version") == LOOP_VERSION, f"invalid replay file {file.name}")
+        n, wins = record.get("tested"), record.get("kept")
+        need(type(n) is int and n > 0 and isinstance(wins, dict) and set(wins) == set(RULES)
+             and all(type(v) is int and 0 <= v <= n for v in wins.values())
+             and isinstance(record.get("time"), str), f"invalid ranking counts in {file.name}")
+        cases.append((record["time"], file.name, {k: wins[k] / n for k in RULES}))
+    cases.sort()
+    policy["history"] = len(cases)
+    if len(cases) >= 3:
+        train = {k: sum(row[k] for _, _, row in cases[:-1]) / (len(cases) - 1) for k in RULES}
+        last = cases[-1][2]
+        best = max(RULES, key=train.get)
+        policy.update(candidate=best, development=train, challenge=last)
+        if train[best] > train["q"] and last[best] > last["q"]:
+            policy["rule"] = best
+    return policy
+
+
+def screen(names, main, excluded, runs, fits, policy):
+    """Nominate from the default fit alone, then challenge on every other fit."""
+    pools = {}
+    for i, name in enumerate(names):
+        if name[1] in excluded:
+            continue
+        row = main.get(name)
+        if not call(row):
+            continue
+        effect, low, high, q = row
+        bound = -math.inf if low is None else low if effect > 0 else -high
+        scores = {"q": -q, "effect": abs(effect), "bound": bound}
+        pools.setdefault(name[0], []).append((i, scores))
+
+    def challenge(i):
+        name = names[i]
+        effect = main[name][0]
+        tested, weakest, witness = 0, 1.0, None
+        for run in runs[1:]:
+            value = fits.get(run["id"], {}).get(name)
+            if value is not None:
+                tested += 1
+                ratio = value[0] / effect
+                if ratio < weakest:
+                    weakest, witness = ratio, run["id"]
+        outcome = ("reversed" if weakest <= 0 else "weaker" if weakest < 0.5 else
+                   "incomplete" if tested < len(runs) - 1 else "retained")
+        return dict(at=i, feature=name[1], layer=name[0], effect=effect, q=main[name][3],
+                    tested=tested, total=len(runs) - 1, witness=witness, outcome=outcome)
+
+    leads, scores = [], dict.fromkeys(RULES, 0)
+    for pool in pools.values():
+        checked = {}
+        for rule in RULES:
+            best = sorted(pool, key=lambda p: (-p[1][rule], -p[1]["q"], names[p[0]]))[:3]
+            for i, _ in best:
+                if i not in checked:
+                    checked[i] = challenge(i)
+                scores[rule] += checked[i]["outcome"] == "retained"
+                if rule == policy["rule"]:
+                    leads.append(checked[i])
+    return leads, scores
+
+
+def investigate(names, claims, runs, fits, units, plan, policy):
+    """Explain a split with matched fits. A marginal association can reflect another choice."""
+    full = [r for r in runs if not r["omit"]]
+    explanations = []
+    for claim in claims:
+        i = claim["at"]
+        name = names[i]
+        answers, effects = {}, {}
+        for run in full:
+            row = fits.get(run["id"], {}).get(name)
+            if row:
+                answers[run["id"]] = supports(row, claim)
+                effects[run["id"]] = row[0]
+        changes = []
+        for axis in plan["choices"]:
+            groups = {}
+            for run in full:
+                if run["id"] in answers:
+                    other = tuple(v for k, v in sorted(run["choices"].items()) if k != axis)
+                    groups.setdefault(other, []).append(run["id"])
+            total, changed, crossed, example = 0, 0, 0, None
+            for group in groups.values():
+                for left, right in combinations(group, 2):
+                    total += 1
+                    if answers[left] != answers[right]:
+                        changed += 1
+                        crossed += effects[left] * effects[right] <= 0
+                        if example is None:
+                            example = [left, right] if answers[left] else [right, left]
+            if changed:
+                changes.append(dict(axis=axis, changed=changed, compared=total, crossed=crossed, example=example))
+        changes.sort(key=lambda x: -x["changed"] / x["compared"])
+        pairs = paired(units.get(i, []))
+        info = dict(at=i, feature=name[1], layer=name[0], contrasts=changes, turned=claim.get("turned", []))
+        if pairs:
+            info.update(pairs=len(pairs), up=sum(d > 0 for d in pairs), down=sum(d < 0 for d in pairs),
+                        median=median(pairs))
+        explanations.append(info)
+
+    excluded = set(plan.get("targets", [])) | {item["feature"] for item in explanations}
+    leads, scores = screen(names, fits[runs[0]["id"]], excluded, runs, fits, policy)
+    # The evidence determines which question the host should pursue first.
+    focus = {"kind": "replicate", "at": claims[0]["at"]}
+    for item, claim in zip(explanations, claims):
+        if item["turned"]:
+            focus = dict(kind="unit", at=item["at"], omitted=item["turned"])
+        elif claim["tested"] != claim["total"]:
+            focus = dict(kind="coverage", at=item["at"], missing=claim["total"] - claim["tested"])
+        elif item["contrasts"]:
+            focus = dict(kind="contrast", at=item["at"], **item["contrasts"][0])
+        elif 0 < item.get("pairs", 0) < plan["unit"]["n"]:
+            focus = dict(kind="pairs", at=item["at"], pairs=item["pairs"])
+        else:
+            continue
+        break
+    else:
+        if leads:
+            lead = leads[0]
+            focus = dict(kind="lead", at=lead["at"], outcome=lead["outcome"], witness=lead["witness"])
+    focus["layer"], focus["feature"] = names[focus["at"]]
+    return dict(claims=explanations, leads=leads, kept=scores, focus=focus)
+
+
+def advance(study, state, action, **details):
+    if action in ("plan", "fit", "claim"):
+        state.pop("analysis", None)
+        state.pop("evidence", None)
+    state["next"] = {"action": action, **details}
+    save(study / "loop.json", state)
+    print("Next:", json.dumps(state["next"], ensure_ascii=False))
+    return state
+
+
+def loop(study, memory=None):
+    """Resume a folder without executing commands from study files or model replies."""
+    study.mkdir(exist_ok=True, parents=True)
+    state = load(study / "loop.json", {"version": LOOP_VERSION, "rounds": []})
+    need(isinstance(state, dict) and state.get("version") == LOOP_VERSION, "unsupported loop.json version")
+    if not (study / "plan.json").exists():
+        return advance(study, state, "plan", needs=["question", "unit", "contrast", "choices", "targets"])
+    plan = load(study / "plan.json")
+    if memory is not None:
+        cohort_key(plan)
+    old = load(study / "runs.json", {})
+    if old:
+        for field in ("question", "contrast", "unit", "targets", "scale", "cohort"):
+            need(old["plan"].get(field) == plan.get(field), f"restore frozen {field} or start a separate study")
+        for axis, option in old["runs"][0]["choices"].items():
+            opts = plan["choices"].get(axis, {}).get("options")
+            need(opts and opts[0] == option, f"restore the frozen default for {axis}")
+    if "policy" not in state:
+        state["policy"] = choose_policy(memory, plan)
+    need(state["policy"].get("rule") in RULES, "unknown ranking rule in loop.json")
+    if len(state["rounds"]) >= MAX_ROUNDS:
+        need(old and len(grid(plan)) == len(old["runs"]), "round budget exhausted. Do not extend the plan")
+    freeze(study)
+    runs = load(study / "runs.json")["runs"]
+    failed = failed_runs(plan, runs)
+    missing = [r["id"] for r in runs if not (study / "fits" / (r["id"] + ".tsv")).is_file() and r["id"] not in failed]
+    if missing:
+        return advance(study, state, "fit", runs=missing)
+    if not (study / "claims.json").exists():
+        return advance(study, state, "claim", targets=plan.get("targets", []))
+    return build(study, state, memory)
+
+
+def finish_round(study, state, meta, analysis, followup, memory):
+    """Review and follow-up edit the current round. Only new evidence spends another round."""
+    history = state["rounds"]
+    snapshot = meta["snapshot"]
+    primary = meta["claims"][0]
+    if not history or history[-1]["snapshot"] != snapshot:
+        history.append(dict(snapshot=snapshot, feature=analysis["claims"][0]["feature"],
+                            layer=analysis["claims"][0]["layer"], expect=primary["expect"], margin=primary["margin"],
+                            held=primary["held"], tested=primary["tested"], total=primary["total"],
+                            verdict=primary["verdict"], runs=len(meta["runs"]), focus=analysis["focus"]))
+    review, skeptic = meta["review"], meta["skeptic"]
+    objections = [c["reason"] for c in skeptic.get("claims", []) if not c["stands"]]
+    gaps = skeptic.get("missing", [])
+    history[-1].update(review=review, objections=objections, missing=gaps)
+    state.update(analysis=analysis, evidence=meta["evidence"], followup=followup)
+    if not followup:
+        action = dict(action="investigate", focus=analysis["focus"], source=history[0]["snapshot"])
+    elif review in ("none", "stale"):
+        action = dict(action="review", evidence=meta["evidence"])
+    elif objections or gaps:
+        action = dict(action="revise", objections=objections, missing=gaps)
+    else:
+        action = dict(action="complete")
+    if action["action"] in ("revise", "investigate") and len(history) >= MAX_ROUNDS:
+        action = dict(action="stop", reason="round_limit", unresolved=action)
+    state["next"] = action
+    meta["loop"] = state
+    # Replaying never gives a dataset a second vote. Training needs a reviewed
+    # study, a complete omission panel and a plan frozen before results.
+    plan = meta["plan"]
+    if (memory and action["action"] == "complete" and not meta["late"] and not plan.get("failed")
+            and len(plan.get("omit", [])) == plan["unit"]["n"] and analysis["leads"]):
+        memory.mkdir(parents=True, exist_ok=True)
+        path = memory / f"biodrop-{cohort_key(plan)}.json"
+        if not path.exists():
+            save(path, dict(version=LOOP_VERSION, time=datetime.now(timezone.utc).isoformat(),
+                            tested=len(analysis["leads"]), kept=analysis["kept"]))
+
+
+def research(study, state, meta, names, fits):
+    analysis = investigate(names, meta["claims"], meta["runs"], fits, meta["units"], meta["plan"], state["policy"])
+
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()[:12]
+
+    snapshot = digest([LOOP_VERSION, meta["evidence"], state["policy"], analysis])
+    meta["snapshot"] = snapshot
+    history = state["rounds"]
+    if history:
+        primary = analysis["claims"][0]
+        need((primary["layer"], primary["feature"], meta["claims"][0]["expect"], meta["claims"][0]["margin"]) ==
+             (history[0]["layer"], history[0]["feature"], history[0]["expect"], history[0].get("margin")),
+             "keep the original primary claim, direction and margin. Report a negative result if unsupported")
+    if history and history[-1]["snapshot"] != snapshot:
+        need(len(history) < MAX_ROUNDS, "round budget exhausted. Report the unresolved questions")
+    followup = load(study / "followup.json", {})
+    if (study / "followup.json").is_file():
+        need(isinstance(followup, dict) and history and followup.get("from") == history[0]["snapshot"],
+             "followup.json must refer to the first snapshot")
+        need(isinstance(followup.get("reason"), str) and followup["reason"].strip(),
+             "followup.json needs a reason for adding a test or declining it")
+        followup = {"from": followup["from"], "reason": followup["reason"]}
+    meta["evidence"] = digest([snapshot, followup])
+    return analysis, followup
+
+
 def evidence(study, runs):
     """One fingerprint of everything a reviewer must have seen."""
     seal = hashlib.sha256()
@@ -336,25 +617,38 @@ def evidence(study, runs):
     return seal.hexdigest()[:12]
 
 
-def build(study):
+def failed_runs(plan, runs):
+    failed = plan.get("failed", {})
+    need(isinstance(failed, dict) and set(failed) <= {r["id"] for r in runs}
+         and all(isinstance(reason, str) and reason.strip() for reason in failed.values()),
+         "failed must map frozen run IDs to reasons")
+    need(runs[0]["id"] not in failed, "the default analysis has to run")
+    return failed
+
+
+def build(study, state=None, memory=None):
+    if state is None and (study / "loop.json").is_file():
+        return loop(study, memory)
     plan, frozen = load(study / "plan.json"), load(study / "runs.json")
     runs, first = frozen["runs"], {name: axis["options"][0] for name, axis in plan["choices"].items()}
     same = {key(run, first) for run in grid(plan)} == {key(run, first) for run in runs}
     need(same, "plan.json and runs.json disagree. Run freeze again")
-    failed = plan.get("failed", {})
+    failed = failed_runs(plan, runs)
     missing = [r["id"] for r in runs if not (study / "fits" / f"{r['id']}.tsv").is_file() and r["id"] not in failed]
     need(not missing, f"no fits for {', '.join(missing)}. Run them, or give the reason under 'failed' in plan.json")
     files = [study / "fits" / f"{run['id']}.tsv" for run in runs if run["id"] not in failed]
-    if sum(file.stat().st_size for file in files) > LARGE:
+    # A Windows worker cannot re-import a notebook or a stdin session.
+    entrypoint = Path(getattr(sys.modules["__main__"], "__file__", "") or "")
+    if entrypoint.is_file() and sum(file.stat().st_size for file in files) > LARGE:
         try:
             with ProcessPoolExecutor() as pool:
-                return write(study, plan, frozen, files, pool.map)
+                return write(study, plan, frozen, files, pool.map, state, memory)
         except (OSError, BrokenExecutor):
             pass  # Some sandboxes refuse worker processes. One process gives the same report, later.
-    return write(study, plan, frozen, files, map)
+    return write(study, plan, frozen, files, map, state, memory)
 
 
-def write(study, plan, frozen, files, spread):
+def write(study, plan, frozen, files, spread, state=None, memory=None):
     runs, index = frozen["runs"], {}
     fits = {file.stem: Table(index, *found) for file, found in zip(files, spread(fit, files))}
     for table in fits.values():
@@ -423,7 +717,19 @@ def write(study, plan, frozen, files, spread):
     parents, data = chain(list(spread(squeeze, flat, repeat(order), repeat(scale), repeat(cut))))
 
     edited = [k for k in {**frozen["plan"], **plan} if k not in ("facts", "failed") and plan.get(k) != frozen["plan"].get(k)]
+    code = {p.relative_to(study).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted((study / "code").rglob("*")) if p.suffix.lower() in (".py", ".r", ".sh", ".jl")}  # fmt: skip
     print_ = evidence(study, runs)
+    if code:
+        print_ = hashlib.sha256((print_ + json.dumps(code, sort_keys=True)).encode()).hexdigest()[:12]
+    meta = dict(
+        plan=plan, runs=runs, ids=ids, frozen=frozen["frozen"], late=frozen["after_results"], edited=edited,
+        scale=scale, cut=cut, parents=parents, claims=claims, tally=tally, sway=sway, units=units, evidence=print_,
+        code=code, made=datetime.now().strftime("%Y-%m-%d"),
+    )
+    if state is not None:
+        analysis, followup = research(study, state, meta, names, fits)
+        print_ = meta["evidence"]
     skeptic = load(study / "skeptic.json", {})
     review = "none" if not skeptic else "current" if skeptic.get("evidence") == print_ else "stale"
     if review == "current":
@@ -432,13 +738,18 @@ def write(study, plan, frozen, files, spread):
         need(all(isinstance(x, dict) and isinstance(x.get("stands"), bool) and x.get("reason") for x in said),
              "every entry in skeptic.json needs 'stands' (true or false) and 'reason'")  # fmt: skip
         review = "current" if all(x["stands"] for x in said) else "objected"
-    code = {p.relative_to(study).as_posix(): p.read_text(encoding="utf-8", errors="replace")
-            for p in sorted((study / "code").rglob("*")) if p.suffix.lower() in (".py", ".r", ".sh", ".jl")}  # fmt: skip
-    meta = dict(
-        plan={k: v for k, v in plan.items()}, runs=runs, ids=ids, frozen=frozen["frozen"], late=frozen["after_results"], edited=edited,
-        scale=scale, cut=cut, parents=parents, claims=claims, tally=tally, sway=sway, units=units, evidence=print_, review=review,
-        skeptic=skeptic if review in ("current", "objected") else {}, code=code, made=datetime.now().strftime("%Y-%m-%d"),
-    )  # fmt: skip
+        gaps = skeptic.get("missing", [])
+        need(isinstance(gaps, list) and all(isinstance(x, str) and x.strip() for x in gaps),
+             "skeptic.json missing must be a list of required analyses")
+        if state is not None and gaps:
+            review = "objected"
+    meta.update(review=review, skeptic=skeptic if review in ("current", "objected") else {})
+    featured = {c["at"] for c in claims}
+    if state is not None:
+        finish_round(study, state, meta, analysis, followup, memory)
+        featured.update(item["at"] for item in analysis["leads"])
+    # Rounding a 16-bit plot coordinate can change the last digit of a quoted interval.
+    meta["exact"] = {i: [fits[r].get(names[i]) if r in fits else None for r in ids] for i in sorted(featured)}
     # A repeated layer name costs nothing once compressed.
     meta["names"] = pack(json.dumps(names, ensure_ascii=False).encode())
     page = (HERE / "page.html").read_text(encoding="utf-8")
@@ -461,9 +772,28 @@ def write(study, plan, frozen, files, spread):
         swing = "  weakest under {} = {} ({}/{})".format(*c["swing"]) if "swing" in c else ""
         print(f"  {' / '.join(filter(None, names[c['at']]))} {c['expect']}: {c['verdict']}, {c['held']}/{c['total']}{swing}")
     print(f"Skeptic: {review}. Evidence {print_}\n{study / 'report.html'}")
+    if state is not None:
+        return advance(study, state, **state["next"])
 
 
 if __name__ == "__main__":
-    need(len(sys.argv) == 3 and sys.argv[1] in ("freeze", "build"), "usage: biodrop.py freeze|build STUDY")
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command in ("freeze", "build", "loop", "replicate"):
+        sub = commands.add_parser(command)
+        sub.add_argument("study", type=Path)
+        if command == "loop":
+            sub.add_argument("--memory", type=Path, help="optional directory of reviewed cohort ranking scores")
+        elif command == "replicate":
+            sub.add_argument("out", type=Path, help="separate external validation folder")
+            sub.add_argument("--query", action="append", help="GEO DataSets design terms for a new search")
+    args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-    {"freeze": freeze, "build": build}[sys.argv[1]](Path(sys.argv[2]).resolve())
+    if args.command == "loop":
+        loop(args.study.resolve(), args.memory)
+    elif args.command == "replicate":
+        from replication.geo import run
+
+        run(args.study.resolve(), args.out.resolve(), args.query)
+    else:
+        {"freeze": freeze, "build": build}[args.command](args.study.resolve())

@@ -1,7 +1,7 @@
 {
   "name": "biodrop",
   "metadata": {
-    "description": "Omics answers that survive every defensible analysis."
+    "description": "Explore omics data, test competing explanations and follow the evidence."
   },
   "owner": {
     "name": "Nigmat-future"
@@ -10,7 +10,7 @@
     {
       "name": "biodrop",
       "source": "./biodrop",
-      "description": "Ask a question of omics data. Your agent runs every defensible analysis and shows which findings survive them all."
+      "description": "Analyze omics data, investigate leads, find independent GEO cohorts and review the evidence."
     }
   ]
 }

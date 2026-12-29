@@ -1,0 +1,116 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BioDrop · GEO</title>
+<style>
+:root{color-scheme:light dark;--paper:#fcfcfa;--ink:#152c3d;--dim:#576975;--line:#d8dedc;--ok:#066a58;--tint:#e3f2ec;--alert:#a04415;--warn:#fff0e4}
+@media(prefers-color-scheme:dark){:root{--paper:#111a22;--ink:#e2ecf3;--dim:#abbcc6;--line:#354550;--ok:#81dcc7;--tint:#153b38;--alert:#ffb98e;--warn:#452f21}}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:15px/1.65 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:0;overflow-wrap:anywhere}
+main{max-width:1020px;padding:28px 36px 64px;margin:auto}
+header,.bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
+header{border-bottom:1px solid var(--ink);padding-bottom:14px;margin-bottom:25px}
+header b{font:bold 26px Georgia,serif;letter-spacing:-1px}
+header span:last-child{margin-left:auto;font-weight:650;color:var(--alert)}
+header .complete:last-child{color:var(--ok)}
+h1{font:550 clamp(23px,3vw,31px)/1.55 Georgia,"Songti SC","SimSun",serif;margin:12px 0}
+h2{font-size:19px;margin:28px 0 9px}
+p{margin:6px 0 12px}
+.caption,small,footer{font-size:13px;color:var(--dim)}
+a{color:inherit;text-underline-offset:3px}
+button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:1px solid var(--line);padding:6px 13px;border-radius:6px}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--ok);outline-offset:3px}
+.bar{gap:6px;margin:18px 0 10px}
+.result{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1.15fr) 88px 92px;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.result small{display:block}
+.pval{font-family:ui-monospace,monospace;font-size:13px}
+.badge{justify-self:end;font-size:13px;text-align:center;line-height:1.45;padding:4px 8px;border-radius:5px;color:var(--dim);border:1px solid var(--line)}
+.supported{background:var(--tint);border-color:transparent;color:var(--ok)}
+.opposite{background:var(--warn);border-color:transparent;color:var(--alert)}
+.estimate{font-size:19px}
+.rail{height:13px;position:relative;max-width:230px;margin-top:5px;background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}
+.rail i{position:absolute;top:50%;transform:translateY(-50%);height:2px;background:currentColor}
+.rail i:first-child{width:1px;height:100%;background:var(--dim)}
+.rail i:last-child{height:8px;width:8px;transform:translate(-50%,-50%);border-radius:50%}
+details{border-top:1px solid var(--line);padding:14px 0}
+summary{cursor:pointer;font-weight:630}
+footer{border-top:1px solid var(--line);padding-top:18px;margin-top:12px}
+@media(max-width:665px){main{padding:17px 16px 40px}header{gap:6px;font-size:13px}header b{font-size:22px}.result{grid-template-columns:minmax(0,1fr) auto;gap:6px 14px}.desc{grid-column:1/-1}.result .stat{grid-row:2/4}.pval,.badge{justify-self:end}.bar button{padding:5px 9px;font-size:14px}}
+</style></head><body><main>
+<header><b>BioDrop</b><span id="label"></span><span id="status"></span></header>
+<div id="over" class="caption"></div><h1 id="question"></h1>
+<p id="context"></p>
+<nav class="bar" id="genes"></nav>
+<p class="caption" id="legend"></p>
+<section id="results" aria-live="polite"></section>
+<section id="notes"></section><section id="more"></section><footer id="foot"></footer>
+</main>
+<script id="payload" type="application/json">@@DATA@@</script>
+<script>
+const $=id=>document.getElementById(id),{state:s,plan:p,notes,total}=JSON.parse($("payload").textContent);
+const zh=p.lang?p.lang==="zh":/[\u3400-\u9fff]/.test(p.question||s.source.question);
+const t=(en,cn)=>zh?cn:en;
+document.documentElement.lang=zh?"zh-CN":"en";
+const add=(parent,tag,txt="",cls="")=>{const el=document.createElement(tag);el.textContent=txt;el.className=cls;parent.append(el);return el};
+const geo=(parent,k)=>{const a=add(parent,"a",k);a.href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc="+encodeURIComponent(k);a.target="_blank";a.rel="noopener"};
+const labels={direct:t("Direct replication","同设计复现"),related:t("Related designs","相关设计"),interaction:t("Interactions","交互比较"),
+  supported:t("Supported","支持方向"),inconclusive:t("Inconclusive","证据不足"),opposite:t("Opposite","方向相反"),missing:t("Missing","无法检验"),
+  complete:t("Review complete","独立复核完成"),revise:t("Objections","存在复核异议"),review:t("Awaiting review","待独立复核")};
+const log=/log2/i.test(s.source.scale||""),fmt=x=>log?(2**x).toPrecision(3)+"×":x.toPrecision(3);
+const count=new Set(s.endpoints.map(x=>x.cohort)).size;
+$("label").textContent=t("External validation","外部验证");
+$("status").textContent=labels[s.action];$("status").className=s.action;
+geo($("over"),s.source.cohort);
+$("over").append("  /  "+total+t(" screened"," 个候选")+"  /  "+count+t(" external studies"," 个外部研究")+"  /  "+s.tests.length+t(" tests"," 项检验"));
+document.title+=" · "+s.source.cohort;
+$("question").textContent=p.question||s.source.question;
+$("context").textContent=s.endpoints.some(x=>x.kind==="direct")?p.selection:t("No direct replication in this set. Interpret each comparison in its own design.","本次没有完全匹配原设计的外部队列。各项结果只针对标注的比较。同一研究的多个终点共享参与者。");
+$("legend").textContent=t("Point and unadjusted 95% interval. Vertical mark at ","圆点为估计值，横线为未校正的 95% 区间。竖线表示 ")+(log?"1×":"0")+t(". One Holm family across all tests. Click a feature to switch.","。全部检验一起做 Holm 校正。可切换基因。");
+function select(i){
+ const target=s.source.leads[i];
+ [...$("genes").children].forEach((el,k)=>el.setAttribute("aria-pressed",k===i));
+ const box=$("results");box.replaceChildren();
+ const rows=s.tests.filter(x=>x.feature===target.feature&&x.layer===target.layer);
+ const vals=rows.filter(x=>x.p!==null).flatMap(x=>[x.low,x.high]),lo=Math.min(-.1,...vals),hi=Math.max(.1,...vals),x=v=>100*(v-lo)/(hi-lo);
+ for(const k of ["direct","related","interaction"]){
+  const subset=rows.filter(r=>r.kind===k);if(!subset.length)continue;
+  add(box,"h2",labels[k]);
+  for(const r of subset){
+   const e=s.endpoints.find(v=>v.id===r.endpoint),row=add(box,"div","","result");
+   const head=add(row,"div","","desc"),id=add(head,"b");
+   geo(id,r.cohort);id.append("  ·  n = "+e.n);
+   add(head,"div",(s.annotations[r.endpoint]?t("Original plan · ","原方案 · "):"")+e.comparison);
+   if(s.annotations[r.endpoint])add(head,"div",t("Review note · ","复核补充 · ")+s.annotations[r.endpoint]);
+   add(head,"small",e.limits);
+   const est=add(row,"div","","stat");
+   if(r.p===null)add(est,"small",r.missing);
+   else{
+    add(est,"b",fmt(r.effect),"estimate");
+    add(est,"small",fmt(r.low)+" – "+fmt(r.high));
+    const rail=add(est,"div","","rail");
+    for(const [l,w] of [[0,null],[r.low,x(r.high)-x(r.low)],[r.effect,null]]){
+     const line=add(rail,"i");line.style.left=x(l)+"%";if(w!==null)line.style.width=w+"%";
+    }
+   }
+   const val=add(row,"div",r.p===null?"—":"Holm p","pval");
+   if(r.p!==null)add(val,"div",r.holm.toPrecision(3));
+   const arrow=["supported","opposite"].includes(r.outcome)?(r.effect>0?"↑ ":"↓ "):"";
+   add(row,"div",arrow+labels[r.outcome],"badge "+r.outcome);
+  }
+ }
+}
+s.source.leads.forEach((r,i)=>{const b=add($("genes"),"button",[r.layer,r.feature].filter(Boolean).join(" / "));b.onclick=()=>select(i)});
+select(0);
+if(notes)for(const line of notes.split("\n").filter(Boolean)){
+ if(!line.trim())continue;
+ add($("notes"),line.startsWith("#")?"h2":"p",line.replace(/^#+\s+|^- /,""));
+}
+function detail(title,rows,open=false){
+ const d=add($("more"),"details");d.open=open;
+ add(d,"summary",title);for(const line of rows.filter(Boolean))add(d,"p",line);
+}
+if(s.review?.note)detail(t("Independent review","独立复核"),[s.review.note,...s.review.objections],true);
+detail(t("Design and methods","队列选择与统计方法"),[p.selection,p.independence,p.analysis,p.processing,p.sensitivity,...[...new Set(s.endpoints.map(e=>e.independence))]]);
+if(p.left_out)detail(t("Exclusions","未纳入的相关研究"),Object.entries(p.left_out).map(([k,v])=>k+" · "+v));
+$("foot").textContent=t("Discovery evidence ","发现证据 ")+s.source.evidence+t("  /  External evidence ","  /  外部验证证据 ")+s.evidence;
+</script></body></html>
